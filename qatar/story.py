@@ -14,10 +14,10 @@ VISIONS = {
 }
 EVENT_NAMES = {"recession": "Global recession", "flood": "Coastal flooding", "heatwave": "Extreme heat"}
 SCORECARD = (
-    ("Economic prosperity", "gdp_per_capita", "k QAR per person", "Annual real output per resident.", "#9b6227"),
+    ("Real GDP per person", "gdp_per_capita", "k QAR per person", "Annual real output per resident.", "#9b6227"),
     ("Quality of life", "wellbeing", "/100", "A combined score for services, resources and equitable access.", "#8a304f"),
-    ("Environmental health", "biodiversity", "/100", "The model's biodiversity index.", "#477457"),
-    ("Innovation", "innovation", "/100", "Modeled research and technology capacity.", "#69599b"),
+    ("Biodiversity proxy", "biodiversity", "/100", "Modeled habitat condition based on projects, protection, and climate pressure.", "#477457"),
+    ("Innovation capacity", "innovation", "/100", "Modeled research and technology capacity.", "#69599b"),
     ("Resource security", "resource", "% of demand", "Coverage of the tighter resource, electricity or water.", "#366c74"),
     ("Infrastructure access", "access", "/100", "Coverage across housing, health, education and transport.", "#3f6380"),
     ("Public debt", "debt_share", "% of GDP", "Debt relative to annual national output.", "#785246"),

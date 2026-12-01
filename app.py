@@ -33,7 +33,7 @@ DEFAULTS = {
     "simple_years": 100, "simple_scenario": "moderate", "cfg_years": 100, "cfg_ministers": ["generalist"],
     "cfg_budget": 28., "cfg_growth": .9, "cfg_transition": 1.3, "cfg_frequency": 1,
     "cfg_seed": 42, "cfg_repeats": 1, "cfg_scenario": "moderate", "cfg_mode": "sandbox",
-    "cfg_name": "Custom", "cfg_export_maps": True, "cfg_utility": "adaptive",
+    "cfg_name": "Custom", "cfg_export_maps": True, "cfg_utility": "adaptive_v2",
     **{f"simple_{index}": "Moderate" for index in range(len(SIMPLE))},
     **{f"weight_{key}": 25. for key in KEYS},
     **{f"assume_{key}": round(control.default * 100, 8) if control.percent else control.default
@@ -325,8 +325,9 @@ def lab():
         c.selectbox("Decision engine", modes, key="cfg_mode",
                     format_func=lambda mode: {"sandbox": "Public Sandbox", "ai": "AI Research Experiment"}[mode])
         st.multiselect("Comparison group", MINISTERS, format_func=lambda code: VISIONS[code][0], key="cfg_ministers")
-        st.selectbox("Model version", ("adaptive", "calibrated", "legacy"), key="cfg_utility",
-                     format_func=lambda model: {"adaptive": "2.2 · Utility planning and project scheduling",
+        st.selectbox("Model version", ("adaptive_v2", "adaptive", "calibrated", "legacy"), key="cfg_utility",
+                     format_func=lambda model: {"adaptive_v2": "2.3 · Diminishing returns for biodiversity and innovation",
+                                                "adaptive": "2.2 · Utility planning and project scheduling",
                                                 "calibrated": "2.1 · Qatar Open Data demand and peak screening",
                                                 "legacy": "2.0 · Original annual utility model"}[model])
         st.checkbox("Include maps in data exports", key="cfg_export_maps")
@@ -396,9 +397,11 @@ def scorecard(run):
     cards = []
     for title, key, unit, definition, color in SCORECARD[:4]:
         before, after = value(first, key), value(last, key)
-        cards.append(f'<article class="quest-stat" style="--accent:{color}"><b>{title}</b>'
-                     f'<strong>{after:,.1f}</strong><span>{unit} · {after - before:+,.1f} since 2026</span></article>')
+        ceiling = " · model ceiling reached" if unit == "/100" and after == 100 else ""
+        cards.append(f'<article class="quest-stat" style="--accent:{color}" title="{escape(definition, quote=True)}"><b>{title}</b>'
+                     f'<strong>{after:,.1f}</strong><span>{unit} · {after - before:+,.1f} since 2026{ceiling}</span></article>')
     st.html('<div class="quest-stats">' + "".join(cards) + "</div>")
+    st.caption("GDP per person is simulated economic output. The other cards are model indices built from scenario assumptions.")
 
 
 def timeline(run):

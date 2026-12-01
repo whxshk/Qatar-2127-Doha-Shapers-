@@ -1,0 +1,82 @@
+{
+  "retrieved": "2026-12-01",
+  "sources": {
+    "electricity": "https://www.data.gov.qa/explore/dataset/population-and-electricity-supply-statistics/",
+    "installed": "https://www.data.gov.qa/explore/dataset/electricity-and-peak-load/",
+    "peak": "https://www.data.gov.qa/explore/dataset/maximum-and-minimum-system-load-mw/",
+    "water_balance": "https://www.data.gov.qa/explore/dataset/water-production-abstraction-losses-and-uses/",
+    "water_capacity": "https://www.data.gov.qa/explore/dataset/contracted-capacities-by-independent-power-and-water-producers-ipwp/",
+    "water_production": "https://www.data.gov.qa/explore/dataset/total-annual-water-production-by-year/"
+  },
+  "years": {
+    "2018": {
+      "installed_mw": 10579.0,
+      "network_input_mcm": 637.0,
+      "potable_use_mcm": 612.49,
+      "reuse_mcm": 150.877
+    },
+    "2019": {
+      "electricity_delivered_gwh": 43550.0,
+      "electricity_generated_gwh": 49873.0,
+      "gross_potable_mcm": 671.0,
+      "installed_mw": 10578.0,
+      "network_input_mcm": 648.44,
+      "peak_mw": 8475.0,
+      "population": 2773885.0,
+      "potable_use_mcm": 622.5,
+      "reuse_mcm": 162.7041
+    },
+    "2020": {
+      "electricity_delivered_gwh": 43710.0,
+      "electricity_generated_gwh": 49259.0,
+      "gross_potable_mcm": 691.0,
+      "installed_mw": 10579.0,
+      "network_input_mcm": 673.457,
+      "peak_mw": 8600.0,
+      "population": 2807805.0,
+      "potable_use_mcm": 634.247,
+      "reuse_mcm": 175.53
+    },
+    "2021": {
+      "electricity_delivered_gwh": 45798.0,
+      "electricity_generated_gwh": 51641.0,
+      "gross_potable_mcm": 671.0,
+      "installed_mw": 10576.0,
+      "network_input_mcm": 668.7,
+      "peak_mw": 8875.0,
+      "population": 2693301.0,
+      "potable_use_mcm": 627.9,
+      "reuse_mcm": 185.02
+    },
+    "2022": {
+      "electricity_delivered_gwh": 48716.0,
+      "electricity_generated_gwh": 54623.0,
+      "gross_potable_mcm": 672.0,
+      "installed_mw": 10574.0,
+      "network_input_mcm": 661.7626,
+      "peak_mw": 9400.0,
+      "population": 2842958.0,
+      "potable_use_mcm": 623.7726,
+      "reuse_mcm": 189.47
+    },
+    "2023": {
+      "contracted_potable_migd": 537.0,
+      "electricity_delivered_gwh": 50251.0,
+      "electricity_generated_gwh": 56250.0,
+      "gross_potable_mcm": 669.0,
+      "network_input_mcm": 659.59,
+      "peak_mw": 9805.0,
+      "population": 3085087.0,
+      "potable_use_mcm": 621.91,
+      "reuse_mcm": 196.3927
+    },
+    "2024": {
+      "contracted_potable_migd": 537.73,
+      "gross_potable_mcm": 676.0,
+      "peak_mw": 10220.0
+    },
+    "2025": {
+      "gross_potable_mcm": 666.0
+    }
+  }
+}

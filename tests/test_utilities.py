@@ -54,7 +54,9 @@ def test_simulation_exposes_both_power_limits_and_input_fingerprint():
         assert row["water_security"] == pytest.approx(100 * row["water"] / row["water_use"])
 
 
-@pytest.mark.parametrize(("revision", "experiment"), (("2.0", "4a42dc2ec7b3d09a"), ("2.1", "8095bd57c8aa1473")))
+@pytest.mark.parametrize(("revision", "experiment"), (
+    ("2.0", "4a42dc2ec7b3d09a"), ("2.1", "8095bd57c8aa1473"), ("2.2", "47bbb25f3c8d263d"),
+))
 def test_archived_link_replays_a_year_for_year_run(revision, experiment):
     archive = ROOT / "outputs" / experiment / "state.json.gz"
     with gzip.open(archive, "rt") as file:

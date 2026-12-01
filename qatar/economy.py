@@ -9,6 +9,12 @@ def clip(value, low=0, high=100):
     return max(low, min(high, value))
 
 
+def diminishing_gain(contribution, room):
+    """Convert positive model contributions to index points with diminishing returns."""
+    gain = max(0., contribution)
+    return room * (gain / (room + gain)) if room > 0 else 0.
+
+
 def project_effects(project, code, assumptions):
     effects = project["effects"].copy()
     if assumptions is not None:
@@ -49,6 +55,7 @@ def effects_at(assets, catalogue, year, assumptions=None, *, calibrated=False):
             effects_for_asset = project_effects(project, asset["project"], assumptions)
         for key, value in effects_for_asset.items():
             effects[key] += value * scale
+        effects["habitat_gain"] += max(0., effects_for_asset.get("habitat", 0.)) * scale
         if calibrated and asset["project"] == "storage":
             effects["storage_energy"] += effects_for_asset["energy"] * scale
         effects["energy_load"] += project["energy_load"] * asset["scale"]
@@ -101,9 +108,19 @@ def national(previous, event, base, effects, config, protected, initial_protecte
     health = base["health"] + e["health"]
     education = base["education"] + e["education"]
     transport = base["transport"] + e["transport"]
-    innovation = clip(base["innovation"] * .998 ** step + e["innovation"])
-    biodiversity = clip(base["biodiversity"] + e["habitat"] + .009 * (protected - initial_protected)
-                        - .19 * step - .95 * event["heat"] - 1.1 * event["flood"])
+    inherited_innovation = base["innovation"] * .998 ** step
+    if config.utility_model == "adaptive_v2":
+        innovation = clip(inherited_innovation + diminishing_gain(e["innovation"], 100 - inherited_innovation)
+                          + min(0., e["innovation"]))
+        protection = .009 * (protected - initial_protected)
+        restoration = e["habitat_gain"] + max(0., protection)
+        damage = e["habitat"] - e["habitat_gain"] + min(0., protection)
+        biodiversity = clip(base["biodiversity"] + diminishing_gain(restoration, 100 - base["biodiversity"])
+                            + damage - .19 * step - .95 * event["heat"] - 1.1 * event["flood"])
+    else:
+        innovation = clip(inherited_innovation + e["innovation"])
+        biodiversity = clip(base["biodiversity"] + e["habitat"] + .009 * (protected - initial_protected)
+                            - .19 * step - .95 * event["heat"] - 1.1 * event["flood"])
     hydro = base["hydro_gdp"] * (1 - config.transition) ** step * event["hydrocarbon_price"]
     productive_base = previous["productive_base"]
     if step:

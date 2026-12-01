@@ -16,9 +16,9 @@ from .utilities import demand_efficiency, firm_supply, peak_demand, project_firm
 CATALOGUE = json.loads((DATA / "catalogue.json").read_text())
 BASE = json.loads((DATA / "baseline.json").read_text())
 RESEARCH = json.loads((DATA / "provenance.json").read_text())
-MODEL_REVISION = "2.2"
+MODEL_REVISION = "2.3"
 LEGACY_REVISION = "2.0"
-UTILITY_MODELS = {MODEL_REVISION: "adaptive", "2.1": "calibrated", LEGACY_REVISION: "legacy"}
+UTILITY_MODELS = {MODEL_REVISION: "adaptive_v2", "2.2": "adaptive", "2.1": "calibrated", LEGACY_REVISION: "legacy"}
 MIN_LEAD = min(project["duration"] + 1 for project in CATALOGUE.values())
 SERVICE_FORECAST_YEARS = 6
 RECOVERY_LOAD_LIMIT = .01
@@ -39,7 +39,7 @@ def supports_utility_recovery(margins, loads, impacts):
 
 
 def replay_settings(settings, revision):
-    """Restore the utility equations recorded in a versioned experiment."""
+    """Restore the equations recorded in a versioned experiment."""
     if revision in UTILITY_MODELS:
         return {**settings, "utility_model": UTILITY_MODELS[revision]}
     return settings
@@ -50,7 +50,7 @@ class World:
         self.land = land
         self.config = config
         self.calibrated = config.utility_model != "legacy"
-        self.adaptive = config.utility_model == "adaptive"
+        self.adaptive = config.utility_model in ("adaptive", "adaptive_v2")
         self.screened = Counter()
         self.minister = minister
         self.repetition = repetition
