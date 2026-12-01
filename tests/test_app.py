@@ -35,6 +35,18 @@ def test_map_filter_all_restores_the_map_at_the_selected_year():
     assert by_label(app.slider, "Map year").value == 2028
     assert map_traces() == [full_map]
     assert full_map["z"] != filtered[0]["z"]
+    by_label(app.selectbox, "Choose a city area").select("All").run()
+    assert any(heading.value == "All Qatar in 2028" for heading in app.subheader)
+    annual = app.session_state.result["runs"][0]["annual"]
+    building = next(row["building"] for row in annual if row["year"] == 2028)
+    assert building > 0
+    assert any(caption.value == f"{building} projects were under construction." for caption in app.caption)
+    by_label(app.slider, "Map year").set_value(2126).run()
+    assert by_label(app.selectbox, "Choose a city area").value == "All"
+    assert any(heading.value == "All Qatar in 2126" for heading in app.subheader)
+    assert by_label(app.metric, "New projects operating").value == str(annual[-1]["operating"])
+    by_label(app.selectbox, "Choose a city area").select("Doha").run()
+    assert any(heading.value == "Doha in 2126" for heading in app.subheader)
     assert not app.exception
 
 

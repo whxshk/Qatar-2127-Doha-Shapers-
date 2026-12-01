@@ -58,3 +58,13 @@ def city_snapshot(geography, places, locations, run, year):
         elif asset["start"] <= year < asset["opens"]:
             area["building"].append((asset["title"], asset["opens"], zone))
     return counts
+
+
+def nationwide_snapshot(areas):
+    total = {"area": Counter(), "changed": 0., "projects": [], "building": []}
+    for area in areas.values():
+        total["area"].update(area["area"])
+        total["changed"] += area["changed"]
+        total["projects"].extend(area["projects"])
+        total["building"].extend(area["building"])
+    return total

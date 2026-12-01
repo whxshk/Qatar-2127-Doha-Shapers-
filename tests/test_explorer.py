@@ -4,7 +4,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
-from qatar.cities import COUNTRYSIDE, assign_cells, city_centers, city_grid_positions, city_snapshot
+from qatar.cities import COUNTRYSIDE, assign_cells, city_centers, city_grid_positions, city_snapshot, nationwide_snapshot
 from qatar.config import Config, START
 from qatar.engine import CATALOGUE, MODEL_REVISION, run_experiment
 from qatar.play_ui import city_pins
@@ -35,6 +35,11 @@ def test_city_projection_matches_grid_and_asset_totals(example):
     assert sum(len(area["projects"]) for area in final.values()) == run["annual"][-1]["operating"]
     assert sum(sum(area["area"].values()) for area in final.values()) == pytest.approx(sum(cell["area"] for cell in geo))
     assert any(area["changed"] > 0 for area in final.values())
+    assert final[COUNTRYSIDE]["area"]
+    nationwide = nationwide_snapshot(final)
+    assert sum(nationwide["area"].values()) == pytest.approx(sum(cell["area"] for cell in geo))
+    assert len(nationwide["projects"]) == run["annual"][-1]["operating"]
+    assert nationwide["changed"] == pytest.approx(sum(area["changed"] for area in final.values()))
 
 
 def test_land_map_uses_saved_year_and_aligns_city_centers(example):

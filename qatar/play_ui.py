@@ -7,7 +7,7 @@ import base64
 import plotly.graph_objects as go
 import streamlit as st
 
-from .cities import COUNTRYSIDE, assign_cells, city_centers, city_grid_positions, city_snapshot
+from .cities import COUNTRYSIDE, assign_cells, city_centers, city_grid_positions, city_snapshot, nationwide_snapshot
 from .config import ROOT, START
 from .results import PALETTE
 from .ui_components import MAP_MUTED_LAND, land_use_figure
@@ -95,6 +95,7 @@ def city_view(result, run):
     year = st.slider("Map year", START, final, final, key="land_year")
     baseline = city_snapshot(geo, places, regions, run, START)
     current = city_snapshot(geo, places, regions, run, year)
+    nationwide = nationwide_snapshot(current)
     if "city_pick" not in st.session_state:
         candidate = max(places, key=lambda place: current[place["name"]]["changed"])
         st.session_state.city_pick = candidate["name"]
@@ -106,7 +107,7 @@ def city_view(result, run):
                                    key="land_filter", wrap=True)
             land_use = None if land_filter == "all" else land_filter
             show_cities = st.toggle("Show city pins", value=True, key="show_city_pins")
-            if land_use is not None and not any(area["area"][land_use] for area in current.values()):
+            if land_use is not None and not nationwide["area"][land_use]:
                 st.caption(f"No cells with this land use in {year}.")
             fig = land_use_figure(geo, run, year, land_use=land_use)
             if show_cities:
@@ -114,14 +115,14 @@ def city_view(result, run):
             st.plotly_chart(fig, key="city_map", on_select=choose_city_from_map, selection_mode="points",
                             config={"displayModeBar": False, "scrollZoom": False})
             land_legend(show_cities, land_use)
-        st.caption(f"{sum(len(v['projects']) for v in current.values())} new projects operating across Qatar in {year}. "
+        st.caption(f"{len(nationwide['projects'])} new projects operating across Qatar in {year}. "
                    f"{len(current[COUNTRYSIDE]['projects'])} sit outside the areas around the mapped cities.")
     with right:
-        names = [place["name"] for place in places] + [COUNTRYSIDE]
+        names = ["All", *(place["name"] for place in places), COUNTRYSIDE]
         city = st.selectbox("Choose a city area", names, key="city_pick")
-        report, origin = current[city], baseline[city]
+        report, origin = (nationwide, nationwide_snapshot(baseline)) if city == "All" else (current[city], baseline[city])
         area = report["changed"]
-        st.subheader(f"{city} in {year}")
+        st.subheader(f"{'All Qatar' if city == 'All' else city} in {year}")
         a, b = st.columns(2)
         a.metric("New projects operating", len(report["projects"]))
         b.metric("Land changed", f"{area:,.1f} km²")
