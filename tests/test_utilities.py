@@ -66,7 +66,13 @@ def test_archived_link_replays_a_year_for_year_run(revision, experiment):
     restored = run_experiment(replay, SandboxPolicy())
     assert restored["revision"] == revision
     assert inputs_key(restored) == snapshot
-    assert restored["runs"][0]["annual"] == run["annual"]
+    for actual, expected in zip(restored["runs"][0]["annual"], run["annual"], strict=True):
+        assert actual.keys() == expected.keys()
+        for key, value in expected.items():
+            # Archived macOS results can differ from Linux by a few floating-point bits.
+            if isinstance(value, float) or key == "land_area":
+                value = pytest.approx(value, rel=1e-12, abs=1e-12)
+            assert actual[key] == value, (expected["year"], key)
     assert restored["runs"][0]["decisions"] == run["decisions"]
 
 
