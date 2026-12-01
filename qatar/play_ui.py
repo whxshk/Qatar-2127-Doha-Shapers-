@@ -10,7 +10,7 @@ import streamlit as st
 from .cities import COUNTRYSIDE, assign_cells, city_centers, city_grid_positions, city_snapshot
 from .config import ROOT, START
 from .results import PALETTE
-from .ui_components import land_use_figure
+from .ui_components import MAP_MUTED_LAND, land_use_figure
 
 INK = "#242249"
 PAPER = "#fffaf1"
@@ -64,8 +64,9 @@ def city_pins(places, values, active):
     )
 
 
-def land_legend(show_cities):
-    items = [(label, colour, "land") for label, colour in PALETTE.values()]
+def land_legend(show_cities, land_use):
+    colors = PALETTE.values() if land_use is None else (PALETTE[land_use], ("Other land uses", MAP_MUTED_LAND))
+    items = [(label, colour, "land") for label, colour in colors]
     if show_cities:
         items.append(("City center", INK, "city"))
     key = "".join(f'<span><i class="{shape}" style="background:{colour}"></i>{escape(label)}</span>'
@@ -100,13 +101,19 @@ def city_view(result, run):
     left, right = st.columns([1.16, 1], gap="medium")
     with left:
         with st.container(key="land_map_panel"):
+            land_filter = st.pills("Land use", ("all", *PALETTE), default="all", required=True,
+                                   format_func=lambda use: "All" if use == "all" else PALETTE[use][0],
+                                   key="land_filter", wrap=True)
+            land_use = None if land_filter == "all" else land_filter
             show_cities = st.toggle("Show city pins", value=True, key="show_city_pins")
-            fig = land_use_figure(geo, run, year)
+            if land_use is not None and not any(area["area"][land_use] for area in current.values()):
+                st.caption(f"No cells with this land use in {year}.")
+            fig = land_use_figure(geo, run, year, land_use=land_use)
             if show_cities:
                 fig.add_trace(city_pins(places, current, st.session_state.city_pick))
             st.plotly_chart(fig, key="city_map", on_select=choose_city_from_map, selection_mode="points",
                             config={"displayModeBar": False, "scrollZoom": False})
-            land_legend(show_cities)
+            land_legend(show_cities, land_use)
         st.caption(f"{sum(len(v['projects']) for v in current.values())} new projects operating across Qatar in {year}. "
                    f"{len(current[COUNTRYSIDE]['projects'])} sit outside the areas around the mapped cities.")
     with right:

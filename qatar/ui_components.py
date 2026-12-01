@@ -11,6 +11,7 @@ from .story import vision_name
 
 MAP_WATER = "#e9ede7"
 MAP_INK = "#57534b"
+MAP_MUTED_LAND = "#cbd2c9"
 
 CURVES = ("#8f3452", "#51745b", "#436887", "#ad7037", "#736293", "#537078")
 
@@ -32,26 +33,30 @@ def decision_table(rows):
                  column_config={"cost": st.column_config.NumberColumn("Cost · QAR bn", format="%.2f")})
 
 
-def land_use_figure(geo, run, year):
+def land_use_figure(geo, run, year, *, land_use=None):
     uses = land_snapshot(geo, run, year)
     previous = land_snapshot(geo, run, year - 1) if year > START else uses
     left, right = min(c["x"] for c in geo), max(c["x"] for c in geo)
     bottom, top = min(c["y"] for c in geo), max(c["y"] for c in geo)
     codes = {code: i for i, code in enumerate(PALETTE)}
+    colors = [color for _, color in PALETTE.values()]
+    muted_code = len(colors)
+    if land_use is not None:
+        colors.append(MAP_MUTED_LAND)
     z = np.full((top - bottom + 1, right - left + 1), np.nan)
     text = np.full(z.shape, "", dtype=object)
     for cell in geo:
         row, col = cell["y"] - bottom, cell["x"] - left
         use = uses[cell["id"]]
         prior_use = previous[cell["id"]]
-        z[row, col] = codes[use]
+        z[row, col] = codes[use] if land_use is None or use == land_use else muted_code
         text[row, col] = f"{cell['id']} · {cell['municipality']}<br>{PALETTE[use][0]}"
         if prior_use != use:
             text[row, col] += f"<br>{year - 1} · {PALETTE[prior_use][0]}"
-    scale = [(position / len(PALETTE), colour) for i, (_, colour) in enumerate(PALETTE.values()) for position in (i, i + 1)]
+    scale = [(position / len(colors), color) for i, color in enumerate(colors) for position in (i, i + 1)]
     fig = go.Figure(go.Heatmap(z=z, x=list(range(left, right + 1)), y=list(range(bottom, top + 1)),
                              text=text, hovertemplate="%{text}<extra></extra>", hoverongaps=False,
-                             zmin=-.5, zmax=len(PALETTE) - .5, colorscale=scale, zsmooth=False, showscale=False))
+                             zmin=-.5, zmax=len(colors) - .5, colorscale=scale, zsmooth=False, showscale=False))
     fig.update_yaxes(range=[bottom - 4, top + 4], scaleanchor="x", scaleratio=1, visible=False)
     fig.update_xaxes(range=[left - 4, right + 7], constrain="range", visible=False)
     fig.update_layout(height=490, margin=dict(l=12, r=12, t=18, b=16), plot_bgcolor=MAP_WATER,

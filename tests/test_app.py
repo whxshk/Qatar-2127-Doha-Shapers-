@@ -1,3 +1,5 @@
+import json
+
 from qatar.config import ROOT
 from qatar.share import PARAM, encode_share
 from streamlit.testing.v1 import AppTest
@@ -5,6 +7,35 @@ from streamlit.testing.v1 import AppTest
 
 def by_label(widgets, label):
     return next(widget for widget in widgets if widget.label == label)
+
+
+def test_map_filter_all_restores_the_map_at_the_selected_year():
+    app = AppTest.from_file(ROOT / "app.py", default_timeout=35).run()
+    by_label(app.button, "See an example future").click().run()
+
+    def map_traces():
+        return next(traces for chart in app.get("plotly_chart")
+                    if (traces := json.loads(chart.proto.spec)["data"])[0]["type"] == "heatmap")
+
+    filters = by_label(app.button_group, "Land use")
+    assert filters.value == "all"
+    by_label(app.slider, "Map year").set_value(2028).run()
+    full_map = map_traces()[0]
+    by_label(app.slider, "Map year").set_value(2126).run()
+    by_label(app.button_group, "Land use").set_value("construction").run()
+    assert any("No cells with this land use in 2126." == caption.value for caption in app.caption)
+    by_label(app.slider, "Map year").set_value(2028).run()
+    assert by_label(app.button_group, "Land use").value == "construction"
+    assert not any("No cells with this land use" in caption.value for caption in app.caption)
+    filtered = map_traces()
+    assert [trace["type"] for trace in filtered] == ["heatmap", "scatter"]
+    by_label(app.toggle, "Show city pins").set_value(False).run()
+    assert map_traces() == filtered[:1]
+    by_label(app.button_group, "Land use").set_value("all").run()
+    assert by_label(app.slider, "Map year").value == 2028
+    assert map_traces() == [full_map]
+    assert full_map["z"] != filtered[0]["z"]
+    assert not app.exception
 
 
 def test_public_journey_and_paired_comparison():

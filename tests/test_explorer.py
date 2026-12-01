@@ -10,7 +10,7 @@ from qatar.engine import CATALOGUE, MODEL_REVISION, run_experiment
 from qatar.play_ui import city_pins
 from qatar.policy import SandboxPolicy
 from qatar.results import PALETTE
-from qatar.ui_components import land_use_figure
+from qatar.ui_components import MAP_MUTED_LAND, land_use_figure
 from qatar.share import PARAM, decode_share, encode_share, inputs_key, share_url
 
 
@@ -82,6 +82,16 @@ def test_map_cells_switch_from_construction_to_each_land_use():
     assert list(retired.z[0]) == [codes.index("undeveloped")] * len(categories)
     for text, use in zip(opened.text[0], categories, strict=True):
         assert text.endswith(f"{PALETTE[use][0]}<br>2028 · Under construction")
+    muted = len(PALETTE)
+    for index, use in enumerate(categories):
+        filtered = land_use_figure(geo, {"assets": assets}, 2029, land_use=use).data[0]
+        expected = [muted] * len(categories)
+        expected[index] = codes.index(use)
+        assert list(filtered.z[0]) == expected
+        assert filtered.colorscale[-1] == (1., MAP_MUTED_LAND)
+        assert filtered.text[0][index] == opened.text[0][index]
+    filter_before_opening = land_use_figure(geo, {"assets": assets}, 2027, land_use="economy").data[0]
+    assert list(filter_before_opening.z[0]) == [muted] * len(categories)
 
 
 def test_custom_share_link_recreates_selected_repetition(example):
