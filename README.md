@@ -77,3 +77,5 @@ To refresh the geographic data, run `python scripts/prepare_data.py --cache .cac
 For interpreting an experiment, see [methodology](METHODOLOGY.md), [policy weights and supported assumptions](POLICY_FRAMEWORK.md), [the simulation audit](SIMULATION_AUDIT.md), [sources](data/provenance.json), and [data licensing](DATA_LICENSES.md).
 
 The [revision 2.0 century report](outputs/4a42dc2ec7b3d09a/report.md) and [controlled sensitivity results](outputs/redesign-audit/report.md) accompany the redesigned app. The [original 1.1 century archive](outputs/c056f3bc3b06ef85/report.md) and [verification record](outputs/verification.md) remain available.
+
+The [utility calibration and benchmark](UTILITY_CALIBRATION.md) documents the official historical data and demand checks for model 2.1.

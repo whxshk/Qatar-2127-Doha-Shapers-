@@ -1,6 +1,9 @@
 """National flows, annual accounts and observed indicators."""
 from collections import defaultdict
 
+from .utilities import (ELECTRICITY_MWH_PER_RESIDENT, LEGACY_WATER_M3_PER_RESIDENT, calibration,
+                        demand_levels, firm_supply, peak_demand)
+
 
 def clip(value, low=0, high=100):
     return max(low, min(high, value))
@@ -22,14 +25,19 @@ def project_effects(project, code, assumptions):
     return effects
 
 
-def utility_supply(base, event, effects, assumptions):
+def utility_supply(base, event, effects, assumptions, *, calibrated=False):
     clean = (base["clean_energy"] * assumptions.energy_supply + effects.get("clean", 0)) * event["renewables"]
     energy = (base["energy"] - base["clean_energy"]) * assumptions.energy_supply + clean + effects.get("energy", 0)
     recycling = base["recycling"] * assumptions.recycling + effects.get("recycling", 0)
+    if calibrated:
+        k = calibration()
+        energy += (k["legacy_energy_twh"] - base["energy"]) * assumptions.energy_supply - effects.get("storage_energy", 0)
+        recycling += (k["legacy_reuse_mcm"] - base["recycling"]) * assumptions.recycling
+        return clean, energy, recycling, k["legacy_potable_mcm"] + effects.get("water", 0)
     return clean, energy, recycling, base["water"] + recycling + effects.get("water", 0)
 
 
-def effects_at(assets, catalogue, year, assumptions=None):
+def effects_at(assets, catalogue, year, assumptions=None, *, calibrated=False):
     effects = defaultdict(float)
     for asset in assets:
         if not asset["opens"] <= year < asset["retires"]:
@@ -41,6 +49,8 @@ def effects_at(assets, catalogue, year, assumptions=None):
             effects_for_asset = project_effects(project, asset["project"], assumptions)
         for key, value in effects_for_asset.items():
             effects[key] += value * scale
+        if calibrated and asset["project"] == "storage":
+            effects["storage_energy"] += effects_for_asset["energy"] * scale
         effects["energy_load"] += project["energy_load"] * asset["scale"]
         effects["water_load"] += project["water_load"] * asset["scale"]
         effects["maintenance"] += asset.get("opex", project["opex"] * asset["scale"])
@@ -59,16 +69,32 @@ def national(previous, event, base, effects, config, protected, initial_protecte
                      + (previous["wellbeing"] - 72) * .00015
                      - max(0, 1 - previous["housing"] / (population * a.housing_demand)) * .045)
         population *= 1 + clip(.004 + migration, -.04, .045)
-    efficiency = max(.70, 1 - step * .0025)
-    electric_use = population * 17 * a.energy_demand * efficiency * (1 + .014 * event["heat"]) + e["energy_load"]
-    water_use = population * 247 * a.water_demand * efficiency * (1 + .013 * event["heat"]) + e["water_load"]
-    clean, energy, recycling, water = utility_supply(base, event, effects, a)
+    calibrated = config.utility_model == "calibrated"
+    k = calibration() if calibrated else None
+    electric_base, water_base = demand_levels(population, step, event["heat"], a,
+                                              k["energy_per_resident"] if k else ELECTRICITY_MWH_PER_RESIDENT,
+                                              k["potable_per_resident"] if k else LEGACY_WATER_M3_PER_RESIDENT)
+    electric_use, water_use = electric_base + e["energy_load"], water_base + e["water_load"]
+    clean, energy, recycling, water = utility_supply(base, event, effects, a, calibrated=calibrated)
     resilience = clip(base["resilience"] + e["resilience"] - .12 * event["heat"] - 2.5 * event["flood"])
     if event["flood"]:
         water *= 1 - (.055 + .2 * event.get("coastal_stress", 0.)) * (1 - resilience / 100)
     energy_ratio, water_ratio = energy / electric_use, water / water_use
+    utility_detail = {}
+    farm_water_coverage = water_ratio
+    if calibrated:
+        peak = peak_demand(electric_use, event["heat"])
+        firm = firm_supply(base, a, effects)
+        reuse_demand = k["reuse_per_resident"] * population
+        reuse_ratio = recycling / reuse_demand
+        utility_detail = dict(energy_annual_security=energy_ratio * 100, energy_peak_security=100 * firm / peak,
+                              electric_peak_gw=peak, electric_firm_gw=firm,
+                              recycling_use=reuse_demand, recycling_security=reuse_ratio * 100)
+        energy_ratio = min(energy_ratio, firm / peak)
+        # Reclaimed water can support the agricultural proxy without becoming potable supply.
+        farm_water_coverage = max(water_ratio, reuse_ratio)
     food_use = population * .74
-    domestic_food = (base["food"] + e["food"]) * a.farming * min(1., water_ratio)
+    domestic_food = (base["food"] + e["food"]) * a.farming * min(1., farm_water_coverage)
     import_need = max(0., food_use - domestic_food)
     food_security = clip(100 * (min(food_use, domestic_food) + import_need * clip(.9 / event["food_price"], 0, 1)) / food_use)
     housing = base["housing"] + e["housing"]
@@ -102,7 +128,7 @@ def national(previous, event, base, effects, config, protected, initial_protecte
                 transport=transport, innovation=innovation, biodiversity=biodiversity,
                 resilience=resilience, wellbeing=wellbeing, equity=equity, protected_area=protected,
                 access=access * 100, debt_share=0., cultural_capacity=e["cultural_capacity"],
-                electricity_emissions=.4 * min(max(0., electric_use - clean), max(0., energy - clean)))
+                electricity_emissions=.4 * min(max(0., electric_use - clean), max(0., energy - clean)), **utility_detail)
 
 
 def settle(previous, current, maintenance, event, assumptions):

@@ -29,6 +29,7 @@ def test_public_journey_and_paired_comparison():
     by_label(app.slider, "Map year").set_value(2026).run()
     by_label(app.selectbox, "Choose a city area").select("Lusail").run()
     by_label(app.selectbox, "What do you want to track?").select("Water & electricity").run()
+    by_label(app.selectbox, "What do you want to track?").select("Summer electricity peak").run()
     by_label(app.toggle, "Show city pins").set_value(False).run()
     assert by_label(app.selectbox, "Choose a city area").value == "Lusail"
     assert not app.exception

@@ -9,7 +9,7 @@ import streamlit as st
 
 from qatar.assumptions import CONTROLS, PARAMETERS
 from qatar.config import Config, MINISTERS, ROOT, START
-from qatar.engine import CATALOGUE, MIN_LEAD, MODEL_REVISION, run_experiment
+from qatar.engine import CATALOGUE, MIN_LEAD, MODEL_REVISION, replay_settings, run_experiment
 from qatar.objectives import GROUPS, KEYS, SIMPLE, simple_weights
 from qatar.policy import AIPolicy, SandboxPolicy
 from qatar.play_ui import art, city_view, image_card_styles, national_charts, section
@@ -33,7 +33,7 @@ DEFAULTS = {
     "simple_years": 100, "simple_scenario": "moderate", "cfg_years": 100, "cfg_ministers": ["generalist"],
     "cfg_budget": 28., "cfg_growth": .9, "cfg_transition": 1.3, "cfg_frequency": 1,
     "cfg_seed": 42, "cfg_repeats": 1, "cfg_scenario": "moderate", "cfg_mode": "sandbox",
-    "cfg_name": "Custom", "cfg_export_maps": True,
+    "cfg_name": "Custom", "cfg_export_maps": True, "cfg_utility": "calibrated",
     **{f"simple_{index}": "Moderate" for index in range(len(SIMPLE))},
     **{f"weight_{key}": 25. for key in KEYS},
     **{f"assume_{key}": round(control.default * 100, 8) if control.percent else control.default
@@ -247,7 +247,7 @@ def collect_lab_config():
     params = {key: (s[f"assume_{key}"] / 100 if control.percent else s[f"assume_{key}"])
               for key, control in PARAMETERS.items()}
     return Config(years=s.cfg_years, ministers=s.cfg_ministers, seed=s.cfg_seed, mode=s.cfg_mode,
-                  scenario=s.cfg_scenario, budget=s.cfg_budget, population_growth=s.cfg_growth / 100,
+                  scenario=s.cfg_scenario, budget=s.cfg_budget, utility_model=s.cfg_utility, population_growth=s.cfg_growth / 100,
                   transition=s.cfg_transition / 100, frequency=s.cfg_frequency, repeats=s.cfg_repeats,
                   policy_weights=tuple(s[f"weight_{key}"] for key in KEYS),
                   assumptions=params, minister_name=s.cfg_name.strip() or "Custom")
@@ -288,12 +288,12 @@ def load_uploaded_config():
         raw = json.loads(uploaded.getvalue())
         if not isinstance(raw, dict):
             raise ValueError("Choose a JSON experiment configuration.")
-        config = Config.model_validate(raw.get("config", raw))
+        config = Config.model_validate(replay_settings(raw.get("config", raw), raw.get("revision")))
         values = dict(cfg_years=max(10, config.years), cfg_ministers=list(config.ministers), cfg_seed=config.seed,
                       cfg_mode=config.mode if live_available() else "sandbox", cfg_scenario=config.scenario,
                       cfg_budget=config.budget, cfg_growth=config.population_growth * 100,
                       cfg_transition=config.transition * 100, cfg_frequency=config.frequency, cfg_repeats=min(5, config.repeats),
-                      cfg_name=config.minister_name)
+                      cfg_name=config.minister_name, cfg_utility=config.utility_model)
         from qatar.config import policy_weights_for
         values.update({f"weight_{key}": weight * 100 for key, weight in zip(KEYS, policy_weights_for("custom", config))})
         for key, control in PARAMETERS.items():
@@ -324,10 +324,13 @@ def lab():
         c.selectbox("Decision engine", modes, key="cfg_mode",
                     format_func=lambda mode: {"sandbox": "Public Sandbox", "ai": "AI Research Experiment"}[mode])
         st.multiselect("Comparison group", MINISTERS, format_func=lambda code: VISIONS[code][0], key="cfg_ministers")
+        st.selectbox("Utility model", ("calibrated", "legacy"), key="cfg_utility",
+                     format_func=lambda model: {"calibrated": "2.1 · Qatar Open Data demand and peak screening",
+                                                "legacy": "2.0 · Original annual utility model"}[model])
         st.checkbox("Include maps in data exports", key="cfg_export_maps")
         st.button("Reset experiment design", on_click=reset_controls,
                   args=(("cfg_years", "cfg_seed", "cfg_repeats", "cfg_scenario", "cfg_frequency", "cfg_mode",
-                         "cfg_ministers", "cfg_export_maps"),))
+                         "cfg_ministers", "cfg_utility", "cfg_export_maps"),))
     for group, controls in CONTROLS.items():
         extra = ()
         with st.expander(group):
@@ -501,7 +504,7 @@ def downloads(result, run):
     second.download_button("Download yearly data", csv_bytes(flatten_rows({**result, "runs": [run]})),
                            "qatar-annual.csv", "text/csv", width="stretch")
     with st.expander("More downloads and settings"):
-        config = json.dumps(result["config"], ensure_ascii=False, indent=2)
+        config = json.dumps(replay_settings(result["config"], result["revision"]), ensure_ascii=False, indent=2)
         st.download_button("Download experiment settings", config, "qatar-config.json", "application/json")
         st.code(image_prompt(result, run), language=None, wrap_lines=True)
         if st.button("Prepare full experiment archive"):
@@ -582,7 +585,7 @@ def results(result):
 
 def paired_run(result, other):
     original = selected_run_for_pair(result)
-    config = Config.model_validate({**result["config"], "mode": "sandbox", "repeats": 1,
+    config = Config.model_validate({**replay_settings(result["config"], result["revision"]), "mode": "sandbox", "repeats": 1,
                                     "ministers": tuple(dict.fromkeys((original, other)))})
     with st.spinner("Running both futures under the same external events…"):
         st.session_state.comparison = run_experiment(config, SandboxPolicy())
@@ -601,7 +604,7 @@ def sensitivity_view(result):
                   "transition": "Annual hydrocarbon transition (%)"}
         key = st.selectbox("Assumption to vary", options, format_func=lambda k: titles[k] if k in titles else PARAMETERS[k].label,
                            key="sensitivity_key")
-        config = Config.model_validate({**result["config"], "mode": "sandbox"})
+        config = Config.model_validate({**replay_settings(result["config"], result["revision"]), "mode": "sandbox"})
         if key in titles:
             low, high = {"budget": (0., 120.), "population_growth": (-2., 3.5), "transition": (0., 5.5)}[key]
             factor = 1 if key == "budget" else 100
@@ -722,6 +725,8 @@ def about():
     with st.expander("Model assumptions, sources and indicator definitions"):
         methodology()
         st.markdown((ROOT / "POLICY_FRAMEWORK.md").read_text())
+    with st.expander("Utility data and historical benchmark"):
+        st.markdown((ROOT / "UTILITY_CALIBRATION.md").read_text())
     with st.expander("Simulation audit"):
         st.markdown((ROOT / "SIMULATION_AUDIT.md").read_text())
 

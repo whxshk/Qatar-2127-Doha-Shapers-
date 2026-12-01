@@ -44,8 +44,21 @@ def score(code, project, current, weights, concentration, assumptions):
     weighted = sum(value * weight for value, weight in zip(catalogue_scores()[code], weights))
     power = e.get("energy", 0) + e.get("clean", 0) - project["energy_load"]
     water = e.get("water", 0) + e.get("recycling", 0) - project["water_load"]
-    service = max(0, 105 - current["energy_security"]) * .004 * power
-    service += max(0, 105 - current["water_security"]) * .00024 * water
+    if "energy_peak_security" in current:
+        from .utilities import calibration, project_firm_capacity
+
+        peak_factor = calibration()["peak_per_annual"]
+        storage = e.get("energy", 0) if code == "storage" else 0
+        annual_power = power - storage
+        firm = project_firm_capacity(e.get("clean", 0), e.get("energy", 0) - storage, storage)
+        firm_equivalent = firm / peak_factor - project["energy_load"]
+        service = max(0, 105 - current["energy_annual_security"]) * .004 * annual_power
+        service += max(0, 105 - current["energy_peak_security"]) * .004 * firm_equivalent
+        service += max(0, 105 - current["water_security"]) * .00024 * (water - e.get("recycling", 0))
+        service += max(0, 105 - current["recycling_security"]) * .00012 * e.get("recycling", 0)
+    else:
+        service = max(0, 105 - current["energy_security"]) * .004 * power
+        service += max(0, 105 - current["water_security"]) * .00024 * water
     for key in ("housing", "health", "education", "transport"):
         demand = getattr(assumptions, f"{key}_demand", 1)
         coverage = current[key] / (current["population"] * demand)

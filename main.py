@@ -5,7 +5,7 @@ import os
 from pathlib import Path
 
 from qatar.config import Config, MINISTERS, ROOT, START
-from qatar.engine import MIN_LEAD, run_experiment
+from qatar.engine import MIN_LEAD, replay_settings, run_experiment
 from qatar.policy import AIPolicy, SandboxPolicy
 from qatar.results import save_outputs
 
@@ -33,7 +33,7 @@ def main():
     try:
         raw = json.loads(args.config.read_text()) if args.config else {}
         if "config" in raw:
-            raw = raw["config"]
+            raw = replay_settings(raw["config"], raw.get("revision"))
         for key in ("years", "seed", "mode", "scenario", "budget", "population_growth", "transition", "frequency", "repeats"):
             if getattr(args, key) is not None:
                 raw[key] = getattr(args, key)

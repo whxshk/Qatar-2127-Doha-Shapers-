@@ -94,7 +94,12 @@ def test_tape_responds_to_each_shock_setting(setting):
 @pytest.mark.parametrize("setting", STATE_CASES)
 def test_annual_state_responds_to_each_macro_setting(setting, neutral):
     changed, field = STATE_CASES[setting]
-    varied = first_outcome(Config(years=25, ministers=("generalist",), assumptions={setting: changed}))
+    common = {}
+    if setting == "protected_minimum":
+        # Isolate land policy from the otherwise binding summer power constraint.
+        common = {"energy_supply": 1.15}
+        neutral = first_outcome(Config(years=25, ministers=("generalist",), assumptions=common))
+    varied = first_outcome(Config(years=25, ministers=("generalist",), assumptions={**common, setting: changed}))
     assert [year.get(field) for year in neutral["annual"]] != [year.get(field) for year in varied["annual"]]
 
 
@@ -133,8 +138,8 @@ def test_approval_responds_to_each_feasibility_setting(setting):
 @pytest.mark.parametrize("setting", PLAN_CASES)
 def test_plan_updates_capital_retirement_and_maintenance(setting):
     changed, field = PLAN_CASES[setting]
-    original, event, decision = decision_context("lab")
-    altered, _, _ = decision_context("lab", **{setting: changed})
+    original, event, decision = decision_context("lab", energy_supply=1.15)
+    altered, _, _ = decision_context("lab", energy_supply=1.15, **{setting: changed})
     current = {**original.state, "year": 2027, "essential": 140, "revenue": 220}
     a, _ = original.plan(decision, current, event, 50)
     b, _ = altered.plan(decision, current, event, 50)

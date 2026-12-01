@@ -10,3 +10,7 @@
 The included `data/city_centers.json` contains 11 city and town nodes from the same OpenStreetMap Qatar extract used for the grid. Source node IDs include [Doha](https://www.openstreetmap.org/node/1676664890), [Lusail](https://www.openstreetmap.org/node/1736113516) and [Al Wakrah](https://www.openstreetmap.org/node/1363470272). © OpenStreetMap contributors, licensed under ODbL. Reproduce the curated extraction with `python scripts/prepare_cities.py path/to/qatar.osm.pbf`.
 
 The explorer assigns each modeled grid cell to the nearest listed center within 15 km, using a local latitude/longitude distance approximation. Cells farther away are kept in a separate outside-city group. These areas are analytical groupings. Project counts use the first cell in each project footprint and do not estimate real-world city totals.
+
+## Utility history
+
+`data/utility_history.json` records observations published by KAHRAMAA and the National Planning Council on the State of Qatar Open Data portal. Its source URLs and retrieval date are recorded in the snapshot. See [utility calibration](UTILITY_CALIBRATION.md) for credits, interpretation and the download procedure.

@@ -1,0 +1,7 @@
+year,metric,unit,observed,legacy,upgraded,fitted_electricity_candidate,carry_forward
+2022,Electricity net distribution,TWh,48.716,48.330286,48.330286,45.74483784854391,45.798
+2022,Potable network water use,million m³,623.7726,702.2106259999999,647.6595751896106,,627.9
+2022,Annual peak electricity demand,GW,9.4,,9.42667687271123,,8.875
+2023,Electricity net distribution,TWh,50.251,52.446479000000004,52.446479000000004,49.6408334430726,45.798
+2023,Potable network water use,million m³,621.91,762.016489,702.8194351949589,,627.9
+2023,Annual peak electricity demand,GW,9.805,,10.22952793294944,,8.875

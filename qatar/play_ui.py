@@ -163,6 +163,13 @@ def national_charts(run):
         "Public spending": (("capex", "Construction payments (QAR bn)", BERRY),
                              ("maintenance", "Annual maintenance (QAR bn)", TEAL)),
     }
+    calibrated = "energy_peak_security" in run["annual"][0]
+    if calibrated:
+        tracks["Water & electricity"] = (("water_security", "Potable water coverage (%)", "#4075bf"),
+                                             ("energy_annual_security", "Annual electricity coverage (%)", "#ac6229"),
+                                             ("energy_peak_security", "Summer peak coverage (%)", BERRY))
+        tracks["Summer electricity peak"] = (("electric_peak_gw", "Peak demand", "#ac6229"),
+                                                 ("electric_firm_gw", "Estimated dependable supply", TEAL))
     view = st.selectbox("What do you want to track?", tracks, key="data_track")
     annual = run["annual"]
     fig = go.Figure()
@@ -174,7 +181,10 @@ def national_charts(run):
     fig.update_layout(hovermode="x unified")
     unit = {"Daily life, nature & innovation": "Model index /100", "Economy": "QAR billion",
             "Water & electricity": "% of demand", "Public spending": "QAR billion"}
-    st.plotly_chart(frame(fig, y=unit[view]), key="national_story", config={"displayModeBar": False})
+    st.plotly_chart(frame(fig, y=unit.get(view, "GW")), key="national_story", config={"displayModeBar": False})
+    if calibrated and view in ("Water & electricity", "Summer electricity peak"):
+        st.caption("Electricity coverage uses the tighter of annual energy and summer peak supply. "
+                   "Potable water coverage excludes reclaimed water.")
     accepted = Counter(row["year"] for row in run["decisions"] if row["status"] == "approved")
     rejected = Counter(row["year"] for row in run["decisions"] if row["status"] == "rejected")
     opened = Counter(asset["opens"] for asset in run["assets"])

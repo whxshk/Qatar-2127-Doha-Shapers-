@@ -11,18 +11,28 @@ from .config import DATA, START, policy_weights_for
 from .economy import effects_at, national, project_effects, settle, utility_supply
 from .events import event_tape
 from .geography import footprint, group_sites, load_land
+from .utilities import demand_efficiency, firm_supply, peak_demand, project_firm_capacity
 
 CATALOGUE = json.loads((DATA / "catalogue.json").read_text())
 BASE = json.loads((DATA / "baseline.json").read_text())
 RESEARCH = json.loads((DATA / "provenance.json").read_text())
-MODEL_REVISION = "2.0"
+MODEL_REVISION = "2.1"
+LEGACY_REVISION = "2.0"
 MIN_LEAD = min(project["duration"] + 1 for project in CATALOGUE.values())
+
+
+def replay_settings(settings, revision):
+    """Restore the utility equations recorded in a versioned experiment."""
+    if revision == LEGACY_REVISION:
+        return {**settings, "utility_model": "legacy"}
+    return settings
 
 
 class World:
     def __init__(self, land, config, minister, repetition):
         self.land = land
         self.config = config
+        self.calibrated = config.utility_model == "calibrated"
         self.minister = minister
         self.repetition = repetition
         self.weights = policy_weights_for(minister, config)
@@ -71,7 +81,7 @@ class World:
 
     def projected_effects(self, year):
         if year not in self.effect_forecast:
-            self.effect_forecast[year] = effects_at(self.assets, CATALOGUE, year, self.assumptions)
+            self.effect_forecast[year] = effects_at(self.assets, CATALOGUE, year, self.assumptions, calibrated=self.calibrated)
         return self.effect_forecast[year]
 
     def plan(self, decision, current, event, budget):
@@ -111,8 +121,13 @@ class World:
                                          "recycling", "transport", "resilience", "energy", "clean")
         ):
             return None, "The welfare threshold prioritises projects that directly improve essential services"
-        delta_energy = (e.get("energy", 0) + e.get("clean", 0) * event["renewables"]) * .88 - project["energy_load"]
-        delta_water = (e.get("water", 0) + e.get("recycling", 0)) * .88 - project["water_load"]
+        storage = e.get("energy", 0) if self.calibrated and code == "storage" else 0
+        dispatchable = e.get("energy", 0) - storage
+        delta_energy = (dispatchable + e.get("clean", 0) * event["renewables"]) * .88 - project["energy_load"]
+        delta_water = (e.get("water", 0) + (0 if self.calibrated else e.get("recycling", 0))) * .88 - project["water_load"]
+        if self.calibrated:
+            delta_firm = (.88 * project_firm_capacity(e.get("clean", 0), dispatchable, storage)
+                          - peak_demand(project["energy_load"], event["heat"]))
         if current["clean_share"] / 100 < a.clean_floor and delta_energy < 0:
             return None, "Clean electricity share is below the threshold for additional firm demand"
         observed = self.projected_effects(current["year"])
@@ -120,12 +135,22 @@ class World:
             # Maintain minimum service at observed demand and forecast committed supply/loads.
             # Only provisioning that improves a scarce resource may proceed in a shortfall.
             active = self.projected_effects(year)
-            _, supply, _, water_supply = utility_supply(BASE, event, active, a)
-            growth = (1 + max(0., self.config.population_growth + a.migration)) ** min(6, year - current["year"])
-            power = supply - active["energy_load"] - (current["energy_use"] - observed["energy_load"]) * growth
+            _, supply, _, water_supply = utility_supply(BASE, event, active, a, calibrated=self.calibrated)
+            forecast_years = min(6, year - current["year"])
+            growth = (1 + max(0., self.config.population_growth + a.migration)) ** forecast_years
+            if self.calibrated:
+                step = current["year"] - START
+                growth *= demand_efficiency(step + forecast_years) / demand_efficiency(step)
+            projected_demand = active["energy_load"] + (current["energy_use"] - observed["energy_load"]) * growth
+            power = supply - projected_demand
             water = water_supply - active["water_load"] - (current["water_use"] - observed["water_load"]) * growth
+            if self.calibrated and delta_firm < 0:
+                peak_margin = firm_supply(BASE, a, active) - peak_demand(projected_demand, event["heat"])
+                if peak_margin + delta_firm * decision.scale < 0:
+                    return None, "Projected summer peak electricity headroom is insufficient"
             if delta_energy < 0 and power + delta_energy * decision.scale < 0:
-                return None, "Projected firm electricity headroom is insufficient"
+                return None, ("Projected annual electricity headroom is insufficient" if self.calibrated
+                              else "Projected firm electricity headroom is insufficient")
             if delta_water < 0 and water + delta_water * decision.scale < 0:
                 return None, "Projected water headroom is insufficient"
         annual_service = sum(asset["opex"] for asset in self.assets if asset["retires"] > start + duration)
@@ -166,7 +191,7 @@ class World:
         year = event["year"]
         capex, escrow = self.progress_assets(year, previous["escrow"])
         land_area = self.spatial_totals(year)
-        effects = effects_at(self.assets, CATALOGUE, year, a)
+        effects = effects_at(self.assets, CATALOGUE, year, a, calibrated=self.calibrated)
         current = national(previous, event, BASE, effects, self.config,
                            land_area.get("protected", 0.), self.initial_protected)
         current.update(settle(previous, current, effects["maintenance"], event, a))
@@ -201,9 +226,15 @@ def run_experiment(config, policy, callback=None):
     land = load_land()
     config_json = config.model_dump(mode="json")
     provider = policy.metadata()
-    inputs = {file: hashlib.sha256((DATA / file).read_bytes()).hexdigest()
-              for file in ("baseline.json", "catalogue.json", "grid.csv.gz", "provenance.json")}
-    identity = dict(config=config_json, provider=provider, inputs=inputs, revision=MODEL_REVISION)
+    files = ["baseline.json", "catalogue.json", "grid.csv.gz", "provenance.json"]
+    revision = MODEL_REVISION
+    if config.utility_model == "calibrated":
+        files.append("utility_history.json")
+    else:
+        config_json.pop("utility_model")
+        revision = LEGACY_REVISION
+    inputs = {file: hashlib.sha256((DATA / file).read_bytes()).hexdigest() for file in files}
+    identity = dict(config=config_json, provider=provider, inputs=inputs, revision=revision)
     fingerprint = hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()[:16]
     if config.mode == "ai":
         from uuid import uuid4

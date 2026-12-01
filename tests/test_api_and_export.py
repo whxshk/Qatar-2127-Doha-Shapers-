@@ -64,7 +64,8 @@ def test_bundle_contains_real_outputs():
     result = run_experiment(Config(years=10, ministers=("economist",)), SandboxPolicy())
     with ZipFile(io.BytesIO(export_zip(result))) as archive:
         assert {"configuration.json", "annual.csv", "decisions.csv", "comparison.csv", "state.json", "report.md",
-                "provenance.json", "METHODOLOGY.md", "maps/economist-1-final.png",
+                "provenance.json", "METHODOLOGY.md", "UTILITY_CALIBRATION.md", "utility_history.json",
+                "maps/economist-1-final.png",
                 "prompts/economist-1.txt"} <= set(archive.namelist())
         assert json.loads(archive.read("state.json"))["id"] == result["id"]
         assert b"2036" in archive.read("report.md")
@@ -83,7 +84,8 @@ def test_ai_valid_agenda_passes_through_shared_engine(monkeypatch):
         ]}}]}).encode())
 
     monkeypatch.setattr("qatar.policy.urlopen", respond)
-    config = Config(years=10, ministers=("technologist",), mode="ai", frequency=10)
+    config = Config(years=10, ministers=("technologist",), mode="ai", frequency=10,
+                    assumptions={"energy_supply": 1.15})
     run, = run_experiment(config, AIPolicy("openai", "test-model", max_calls=1))["runs"]
     [decision] = run["decisions"]
     [asset] = run["assets"]

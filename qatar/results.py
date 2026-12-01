@@ -9,6 +9,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 from PIL import Image, ImageDraw
 
+from .config import DATA
 from .engine import CATALOGUE, RESEARCH
 
 PALETTE = {
@@ -226,10 +227,12 @@ def export_parts(result, include_maps=True):
     yield "comparison.csv", csv_bytes(comparisons(result))
     yield "decisions.csv", csv_bytes(row for run in result["runs"] for row in decision_rows(run))
     yield "provenance.json", model_json(RESEARCH)
+    if "utility_history.json" in result["inputs"]:
+        yield "utility_history.json", (DATA / "utility_history.json").read_bytes()
     yield "state.json", model_json(result)
     yield "report.md", narrative(result).encode()
     root = Path(__file__).resolve().parents[1]
-    for name in ("METHODOLOGY.md", "DATA_LICENSES.md", "POLICY_FRAMEWORK.md", "SIMULATION_AUDIT.md"):
+    for name in ("METHODOLOGY.md", "DATA_LICENSES.md", "POLICY_FRAMEWORK.md", "SIMULATION_AUDIT.md", "UTILITY_CALIBRATION.md"):
         source = root / name
         if source.exists():
             yield name, source.read_bytes()

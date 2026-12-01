@@ -67,7 +67,7 @@ def test_land_nonoverlap_and_protection(paired):
 
 @pytest.mark.parametrize("key", ["energy_use", "water_use"])
 def test_scarcity_rejects_additional_demand(key):
-    world = World(load_land(), Config(years=20), "economist", 0)
+    world = World(load_land(), Config(years=20, assumptions={"energy_supply": 1.15}), "economist", 0)
     event = list(event_tape(world.config, 0))[0]
     current = {**world.state, "year": 2027, "essential": 150, "revenue": 230}
     current[key] *= 4
@@ -79,7 +79,7 @@ def test_scarcity_rejects_additional_demand(key):
 
 
 def test_construction_timeline_maintenance_and_retirement():
-    config = Config(years=62, ministers=("economist",))
+    config = Config(years=62, ministers=("economist",), assumptions={"energy_supply": 1.15})
     world = World(load_land(), config, "economist", 0)
     cell = candidate_site(world, CATALOGUE["lab"], 1, 1)
 
