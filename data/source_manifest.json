@@ -1,0 +1,18 @@
+{
+  "ne-countries.zip": {
+    "url": "https://naturalearth.s3.amazonaws.com/10m_cultural/ne_10m_admin_0_countries.zip",
+    "sha256": "ce1ac7036499a0edd641fbc093cd209a98f96a49d2eca8480aaacad35138a7f6"
+  },
+  "ne-coast.zip": {
+    "url": "https://naturalearth.s3.amazonaws.com/10m_physical/ne_10m_coastline.zip",
+    "sha256": "bfa04cdbcbef07ef90dfca1dabb48062eca29900a113df0f389303e255484017"
+  },
+  "qatar.osm.pbf": {
+    "url": "https://download.openstreetmap.fr/extracts/asia/qatar.osm.pbf",
+    "sha256": "87accde416537621d84d06719447e98688d1569b850c8beb8739eec0298d1541"
+  },
+  "municipalities.geojson": {
+    "url": "https://www.geoboundaries.org/data/snapshots/1c423398df24ddf6e730b116567d2181c9782778d0459c3f3b76ca2f9f12b6bc/gbOpen/QAT/ADM1/geoBoundaries-QAT-ADM1_simplified.geojson",
+    "sha256": "2fb349c1d07b0e52535f3e2d7d88720660498ade0a868ccace5b6b51f2078d05"
+  }
+}

@@ -1,0 +1,6 @@
+# Data and attribution
+
+- Made with Natural Earth. The national boundary and coastline are public domain. See [Natural Earth terms](https://www.naturalearthdata.com/about/terms-of-use/).
+- Municipality polygons are from the Qatar Open Data Portal via geoBoundaries gbOpen and are provided under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The preprocessing associates each model cell with an original or nearest municipal polygon. Cite [geoBoundaries](https://www.geoboundaries.org/) and the [State of Qatar Open Data Portal](https://www.data.gov.qa/).
+- © OpenStreetMap contributors. The model's geographic database `data/grid.csv.gz`, and geographic baseline included in state exports, are provided under the [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/) with upstream attribution. The checked-in grid is the machine-readable derivative used to create the maps. The OSM input was distributed by [OpenStreetMap France](https://download.openstreetmap.fr/extracts/asia/). See [OpenStreetMap copyright and attribution](https://www.openstreetmap.org/copyright). Maps also include the OSM attribution.
+- The software LICENSE applies to the original code. Observed and synthetic sources and their limitations are itemized in `data/provenance.json`. Exact input hashes are in `data/source_manifest.json`.

@@ -1,0 +1,748 @@
+{
+  "solar": {
+    "name": "Utility solar",
+    "sector": "Energy",
+    "use": "energy",
+    "capex": 2.8,
+    "opex": 0.045,
+    "duration": 3,
+    "cells": 4,
+    "life": 28,
+    "road": false,
+    "max_flood": 0.53,
+    "energy_load": 0.018,
+    "water_load": 0.2,
+    "depreciation": 0.009,
+    "capacity_uncertainty": [
+      0.88,
+      1.12
+    ],
+    "effects": {
+      "clean": 1.5,
+      "gdp": 0.24,
+      "habitat": -0.09
+    }
+  },
+  "storage": {
+    "name": "Grid storage",
+    "sector": "Energy",
+    "use": "energy",
+    "capex": 2.2,
+    "opex": 0.08,
+    "duration": 2,
+    "cells": 1,
+    "life": 17,
+    "road": true,
+    "max_flood": 0.53,
+    "energy_load": 0.035,
+    "water_load": 0.04,
+    "depreciation": 0.009,
+    "capacity_uncertainty": [
+      0.88,
+      1.12
+    ],
+    "effects": {
+      "energy": 0.4,
+      "resilience": 0.45,
+      "innovation": 0.12
+    }
+  },
+  "grid": {
+    "name": "Grid efficiency upgrade",
+    "sector": "Energy",
+    "use": "infrastructure",
+    "capex": 3.1,
+    "opex": 0.07,
+    "duration": 3,
+    "cells": 2,
+    "life": 30,
+    "road": true,
+    "max_flood": 0.53,
+    "energy_load": 0.025,
+    "water_load": 0.08,
+    "depreciation": 0.009,
+    "capacity_uncertainty": [
+      0.88,
+      1.12
+    ],
+    "effects": {
+      "energy": 0.75,
+      "gdp": 0.21,
+      "resilience": 0.32
+    }
+  },
+  "district_cooling": {
+    "name": "District cooling",
+    "sector": "Infrastructure",
+    "use": "infrastructure",
+    "capex": 2.1,
+    "opex": 0.09,
+    "duration": 3,
+    "cells": 2,
+    "life": 28,
+    "road": true,
+    "max_flood": 0.53,
+    "energy_load": 0.07,
+    "water_load": 1.3,
+    "depreciation": 0.009,
+    "capacity_uncertainty": [
+      0.88,
+      1.12
+    ],
+    "effects": {
+      "energy": 0.47,
+      "health": 0.02,
+      "resilience": 0.4
+    }
+  },
+  "desal": {
+    "name": "Efficient desalination",
+    "sector": "Water",
+    "use": "infrastructure",
+    "capex": 3.5,
+    "opex": 0.19,
+    "duration": 4,
+    "cells": 2,
+    "life": 28,
+    "road": true,
+    "max_flood": 0.53,
+    "energy_load": 0.31,
+    "water_load": 1.4,
+    "depreciation": 0.009,
+    "capacity_uncertainty": [
+      0.88,
+      1.12
+    ],
+    "effects": {
+      "water": 29,
+      "gdp": 0.22,
+      "habitat": -0.32
+    }
+  },
+  "reuse": {
+    "name": "Water recycling",
+    "sector": "Water",
+    "use": "infrastructure",
+    "capex": 2.0,
+    "opex": 0.12,
+    "duration": 3,
+    "cells": 2,
+    "life": 26,
+    "road": true,
+    "max_flood": 0.53,
+    "energy_load": 0.16,
+    "water_load": 0.4,
+    "depreciation": 0.009,
+    "capacity_uncertainty": [
+      0.88,
+      1.12
+    ],
+    "effects": {
+      "recycling": 22,
+      "habitat": 0.18,
+      "resilience": 0.24
+    }
+  },
+  "leaks": {
+    "name": "Water loss reduction",
+    "sector": "Water",
+    "use": "infrastructure",
+    "capex": 1.35,
+    "opex": 0.045,
+    "duration": 2,
+    "cells": 1,
+    "life": 24,
+    "road": true,
+    "max_flood": 0.53,
+    "energy_load": 0.025,
+    "water_load": 0.1,
+    "depreciation": 0.009,
+    "capacity_uncertainty": [
+      0.88,
+      1.12
+    ],
+    "effects": {
+      "water": 15,
+      "resilience": 0.18
+    }
+  },
+  "hydroponics": {
+    "name": "Hydroponics cluster",
+    "sector": "Agriculture",
+    "use": "agriculture",
+    "capex": 1.45,
+    "opex": 0.13,
+    "duration": 2,
+    "cells": 3,
+    "life": 19,
+    "road": true,
+    "max_flood": 0.53,
+    "energy_load": 0.22,
+    "water_load": 3.0,
+    "depreciation": 0.009,
+    "capacity_uncertainty": [
+      0.88,
+      1.12
+    ],
+    "effects": {
+      "food": 0.075,
+      "gdp": 0.31,
+      "innovation": 0.22
+    }
+  },
+  "greenhouse": {
+    "name": "Greenhouse network",
+    "sector": "Agriculture",
+    "use": "agriculture",
+    "capex": 1.05,
+    "opex": 0.095,
+    "duration": 2,
+    "cells": 3,
+    "life": 18,
+    "road": true,
+    "max_flood": 0.53,
+    "energy_load": 0.12,
+    "water_load": 4.2,
+    "depreciation": 0.009,
+    "capacity_uncertainty": [
+      0.88,
+      1.12
+    ],
+    "effects": {
+      "food": 0.061,
+      "gdp": 0.17,
+      "habitat": -0.15
+    }
+  },
+  "food_logistics": {
+    "name": "Cold-chain and food logistics",
+    "sector": "Agriculture",
+    "use": "economy",
+    "capex": 1.28,
+    "opex": 0.08,
+    "duration": 2,
+    "cells": 2,
+    "life": 22,
+    "road": true,
+    "max_flood": 0.53,
+    "energy_load": 0.13,
+    "water_load": 0.55,
+    "depreciation": 0.009,
+    "capacity_uncertainty": [
+      0.88,
+      1.12
+    ],
+    "effects": {
+      "food": 0.033,
+      "gdp": 0.68,
+      "jobs": 0.007
+    }
+  },
+  "housing": {
+    "name": "Affordable housing district",
+    "sector": "Housing",
+    "use": "residential",
+    "capex": 5.3,
+    "opex": 0.16,
+    "duration": 4,
+    "cells": 4,
+    "life": 48,
+    "road": true,
+    "max_flood": 0.53,
+    "energy_load": 0.16,
+    "water_load": 2.7,
+    "depreciation": 0.009,
+    "capacity_uncertainty": [
+      0.88,
+      1.12
+    ],
+    "effects": {
+      "housing": 0.18,
+      "equity": 1.35,
+      "gdp": 0.64
+    }
+  },
+  "infill": {
+    "name": "Mixed-income housing",
+    "sector": "Housing",
+    "use": "residential",
+    "capex": 3.4,
+    "opex": 0.105,
+    "duration": 3,
+    "cells": 2,
+    "life": 40,
+    "road": true,
+    "max_flood": 0.53,
+    "energy_load": 0.13,
+    "water_load": 1.9,
+    "depreciation": 0.009,
+    "capacity_uncertainty": [
+      0.88,
+      1.12
+    ],
+    "effects": {
+      "housing": 0.105,
+      "equity": 0.84,
+      "gdp": 0.78
+    }
+  },
+  "hospital": {
+    "name": "Regional hospital",
+    "sector": "Healthcare",
+    "use": "infrastructure",
+    "capex": 4.15,
+    "opex": 0.4,
+    "duration": 5,
+    "cells": 2,
+    "life": 38,
+    "road": true,
+    "max_flood": 0.53,
+    "energy_load": 0.12,
+    "water_load": 1.5,
+    "depreciation": 0.009,
+    "capacity_uncertainty": [
+      0.88,
+      1.12
+    ],
+    "effects": {
+      "health": 0.26,
+      "jobs": 0.008,
+      "equity": 0.82
+    }
+  },
+  "clinics": {
+    "name": "Primary care network",
+    "sector": "Healthcare",
+    "use": "infrastructure",
+    "capex": 1.4,
+    "opex": 0.15,
+    "duration": 2,
+    "cells": 1,
+    "life": 26,
+    "road": true,
+    "max_flood": 0.53,
+    "energy_load": 0.06,
+    "water_load": 0.55,
+    "depreciation": 0.009,
+    "capacity_uncertainty": [
+      0.88,
+      1.12
+    ],
+    "effects": {
+      "health": 0.145,
+      "equity": 0.85,
+      "jobs": 0.004
+    }
+  },
+  "schools": {
+    "name": "Public schools",
+    "sector": "Education",
+    "use": "infrastructure",
+    "capex": 1.55,
+    "opex": 0.14,
+    "duration": 3,
+    "cells": 2,
+    "life": 32,
+    "road": true,
+    "max_flood": 0.53,
+    "energy_load": 0.07,
+    "water_load": 0.65,
+    "depreciation": 0.009,
+    "capacity_uncertainty": [
+      0.88,
+      1.12
+    ],
+    "effects": {
+      "education": 0.16,
+      "equity": 0.92,
+      "jobs": 0.005
+    }
+  },
+  "university": {
+    "name": "Applied science university",
+    "sector": "Education",
+    "use": "innovation",
+    "capex": 4.9,
+    "opex": 0.32,
+    "duration": 5,
+    "cells": 3,
+    "life": 42,
+    "road": true,
+    "max_flood": 0.53,
+    "energy_load": 0.15,
+    "water_load": 1.5,
+    "depreciation": 0.009,
+    "capacity_uncertainty": [
+      0.88,
+      1.12
+    ],
+    "effects": {
+      "education": 0.2,
+      "innovation": 2.4,
+      "gdp": 0.65,
+      "jobs": 0.012
+    }
+  },
+  "training": {
+    "name": "Vocational education centre",
+    "sector": "Education",
+    "use": "infrastructure",
+    "capex": 1.3,
+    "opex": 0.115,
+    "duration": 2,
+    "cells": 1,
+    "life": 26,
+    "road": true,
+    "max_flood": 0.53,
+    "energy_load": 0.05,
+    "water_load": 0.4,
+    "depreciation": 0.009,
+    "capacity_uncertainty": [
+      0.88,
+      1.12
+    ],
+    "effects": {
+      "education": 0.115,
+      "innovation": 0.58,
+      "equity": 0.55,
+      "jobs": 0.01
+    }
+  },
+  "metro": {
+    "name": "Metro extension",
+    "sector": "Transportation",
+    "use": "infrastructure",
+    "capex": 8.2,
+    "opex": 0.34,
+    "duration": 6,
+    "cells": 4,
+    "life": 49,
+    "road": true,
+    "max_flood": 0.53,
+    "energy_load": 0.27,
+    "water_load": 1.0,
+    "depreciation": 0.009,
+    "capacity_uncertainty": [
+      0.88,
+      1.12
+    ],
+    "effects": {
+      "transport": 0.37,
+      "gdp": 1.36,
+      "equity": 1.0,
+      "habitat": 0.09
+    }
+  },
+  "bus": {
+    "name": "Electric bus network",
+    "sector": "Transportation",
+    "use": "infrastructure",
+    "capex": 1.45,
+    "opex": 0.13,
+    "duration": 2,
+    "cells": 1,
+    "life": 18,
+    "road": true,
+    "max_flood": 0.53,
+    "energy_load": 0.1,
+    "water_load": 0.4,
+    "depreciation": 0.009,
+    "capacity_uncertainty": [
+      0.88,
+      1.12
+    ],
+    "effects": {
+      "transport": 0.15,
+      "equity": 0.58,
+      "gdp": 0.32
+    }
+  },
+  "walking": {
+    "name": "Shaded pedestrian corridors",
+    "sector": "Transportation",
+    "use": "infrastructure",
+    "capex": 0.85,
+    "opex": 0.06,
+    "duration": 2,
+    "cells": 2,
+    "life": 19,
+    "road": true,
+    "max_flood": 0.53,
+    "energy_load": 0.045,
+    "water_load": 0.3,
+    "depreciation": 0.009,
+    "capacity_uncertainty": [
+      0.88,
+      1.12
+    ],
+    "effects": {
+      "transport": 0.08,
+      "resilience": 0.24,
+      "equity": 0.54,
+      "habitat": 0.17
+    }
+  },
+  "habitat": {
+    "name": "Desert habitat reserve",
+    "sector": "Environment",
+    "use": "protected",
+    "capex": 0.72,
+    "opex": 0.032,
+    "duration": 2,
+    "cells": 4,
+    "life": 50,
+    "road": false,
+    "max_flood": 0.53,
+    "energy_load": 0.008,
+    "water_load": 0.1,
+    "depreciation": 0.009,
+    "capacity_uncertainty": [
+      0.88,
+      1.12
+    ],
+    "effects": {
+      "habitat": 1.65,
+      "resilience": 0.55
+    }
+  },
+  "wetland": {
+    "name": "Wetland restoration",
+    "sector": "Environment",
+    "use": "protected",
+    "capex": 1.25,
+    "opex": 0.07,
+    "duration": 3,
+    "cells": 3,
+    "life": 36,
+    "road": false,
+    "max_flood": 0.82,
+    "energy_load": 0.02,
+    "water_load": 0.8,
+    "depreciation": 0.009,
+    "capacity_uncertainty": [
+      0.88,
+      1.12
+    ],
+    "effects": {
+      "habitat": 1.82,
+      "resilience": 0.75,
+      "recycling": 1.1
+    }
+  },
+  "drainage": {
+    "name": "Drainage improvements",
+    "sector": "Infrastructure",
+    "use": "infrastructure",
+    "capex": 2.75,
+    "opex": 0.105,
+    "duration": 4,
+    "cells": 2,
+    "life": 36,
+    "road": true,
+    "max_flood": 0.82,
+    "energy_load": 0.075,
+    "water_load": 0.1,
+    "depreciation": 0.009,
+    "capacity_uncertainty": [
+      0.88,
+      1.12
+    ],
+    "effects": {
+      "resilience": 2.0,
+      "gdp": 0.32
+    }
+  },
+  "culture": {
+    "name": "Community arts and libraries",
+    "sector": "Culture",
+    "use": "infrastructure",
+    "capex": 1.6,
+    "opex": 0.12,
+    "duration": 3,
+    "cells": 2,
+    "life": 32,
+    "road": true,
+    "max_flood": 0.53,
+    "energy_load": 0.055,
+    "water_load": 0.42,
+    "depreciation": 0.009,
+    "capacity_uncertainty": [
+      0.88,
+      1.12
+    ],
+    "effects": {
+      "equity": 1.2,
+      "jobs": 0.005,
+      "gdp": 0.27
+    }
+  },
+  "museum": {
+    "name": "Cultural and visitor district",
+    "sector": "Culture",
+    "use": "economy",
+    "capex": 3.9,
+    "opex": 0.25,
+    "duration": 5,
+    "cells": 3,
+    "life": 40,
+    "road": true,
+    "max_flood": 0.53,
+    "energy_load": 0.12,
+    "water_load": 1.5,
+    "depreciation": 0.009,
+    "capacity_uncertainty": [
+      0.88,
+      1.12
+    ],
+    "effects": {
+      "equity": 0.75,
+      "gdp": 1.1,
+      "jobs": 0.009
+    }
+  },
+  "logistics": {
+    "name": "Trade and logistics hub",
+    "sector": "Economy",
+    "use": "economy",
+    "capex": 3.65,
+    "opex": 0.165,
+    "duration": 4,
+    "cells": 4,
+    "life": 32,
+    "road": true,
+    "max_flood": 0.53,
+    "energy_load": 0.27,
+    "water_load": 1.52,
+    "depreciation": 0.009,
+    "capacity_uncertainty": [
+      0.88,
+      1.12
+    ],
+    "effects": {
+      "gdp": 3.7,
+      "jobs": 0.033,
+      "habitat": -0.44
+    }
+  },
+  "manufacturing": {
+    "name": "Advanced manufacturing",
+    "sector": "Economy",
+    "use": "economy",
+    "capex": 4.25,
+    "opex": 0.22,
+    "duration": 4,
+    "cells": 4,
+    "life": 28,
+    "road": true,
+    "max_flood": 0.53,
+    "energy_load": 0.5,
+    "water_load": 5.7,
+    "depreciation": 0.009,
+    "capacity_uncertainty": [
+      0.88,
+      1.12
+    ],
+    "effects": {
+      "gdp": 4.6,
+      "jobs": 0.041,
+      "innovation": 0.6,
+      "habitat": -0.64
+    }
+  },
+  "finance": {
+    "name": "Business services district",
+    "sector": "Economy",
+    "use": "economy",
+    "capex": 2.8,
+    "opex": 0.15,
+    "duration": 3,
+    "cells": 2,
+    "life": 26,
+    "road": true,
+    "max_flood": 0.53,
+    "energy_load": 0.13,
+    "water_load": 0.74,
+    "depreciation": 0.009,
+    "capacity_uncertainty": [
+      0.88,
+      1.12
+    ],
+    "effects": {
+      "gdp": 3.5,
+      "jobs": 0.023,
+      "innovation": 0.43
+    }
+  },
+  "tech_park": {
+    "name": "Technology park",
+    "sector": "Innovation",
+    "use": "innovation",
+    "capex": 3.25,
+    "opex": 0.19,
+    "duration": 4,
+    "cells": 3,
+    "life": 24,
+    "road": true,
+    "max_flood": 0.53,
+    "energy_load": 0.22,
+    "water_load": 1.3,
+    "depreciation": 0.009,
+    "capacity_uncertainty": [
+      0.88,
+      1.12
+    ],
+    "effects": {
+      "gdp": 2.4,
+      "jobs": 0.018,
+      "innovation": 2.7
+    }
+  },
+  "lab": {
+    "name": "Applied research laboratory",
+    "sector": "Innovation",
+    "use": "innovation",
+    "capex": 1.52,
+    "opex": 0.18,
+    "duration": 3,
+    "cells": 1,
+    "life": 21,
+    "road": true,
+    "max_flood": 0.53,
+    "energy_load": 0.125,
+    "water_load": 0.9,
+    "depreciation": 0.009,
+    "capacity_uncertainty": [
+      0.88,
+      1.12
+    ],
+    "effects": {
+      "innovation": 2.35,
+      "gdp": 0.48,
+      "jobs": 0.009
+    }
+  },
+  "incubator": {
+    "name": "Startup incubator",
+    "sector": "Innovation",
+    "use": "innovation",
+    "capex": 0.95,
+    "opex": 0.105,
+    "duration": 2,
+    "cells": 1,
+    "life": 19,
+    "road": true,
+    "max_flood": 0.53,
+    "energy_load": 0.055,
+    "water_load": 0.28,
+    "depreciation": 0.009,
+    "capacity_uncertainty": [
+      0.88,
+      1.12
+    ],
+    "effects": {
+      "innovation": 1.58,
+      "gdp": 0.68,
+      "jobs": 0.008
+    }
+  }
+}

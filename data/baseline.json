@@ -1,0 +1,7 @@
+{
+  "year": 2026, "population": 3.12, "gdp": 815, "hydro_gdp": 302, "nonhydro_gdp": 513,
+  "reserves": 210, "debt": 310, "energy": 61, "clean_energy": 4.8, "water": 805,
+  "recycling": 109, "food": 0.53, "housing": 3.35, "health": 3.19, "education": 3.24,
+  "transport": 3.20, "innovation": 45, "biodiversity": 57, "resilience": 38,
+  "currency": "constant 2026 QAR", "classification": "estimated prototype baseline"
+}

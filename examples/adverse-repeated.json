@@ -1,0 +1,5 @@
+{
+  "years": 50, "ministers": ["economist", "environmentalist", "technologist", "humanist"],
+  "seed": 42, "mode": "sandbox", "scenario": "adverse", "budget": 28,
+  "population_growth": 0.009, "transition": 0.013, "frequency": 5, "repeats": 3
+}
