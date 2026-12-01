@@ -1,395 +1,670 @@
-"""Streamlit entry point for the public Qatar 2126 sandbox."""
+"""Interactive Qatar 2126 landing page, research lab and results."""
+import base64
 import gzip
+from html import escape
 import json
 import os
 
-import numpy as np
 import pandas as pd
-import plotly.graph_objects as go
 import streamlit as st
 
-from qatar.config import Config, MINISTERS, OBJECTIVES, ROOT, START
-from qatar.engine import CATALOGUE, RESEARCH, run_experiment
+from qatar.assumptions import CONTROLS, PARAMETERS
+from qatar.config import Config, MINISTERS, ROOT, START
+from qatar.engine import CATALOGUE, MIN_LEAD, MODEL_REVISION, run_experiment
+from qatar.objectives import GROUPS, KEYS, SIMPLE, simple_weights
 from qatar.policy import AIPolicy, SandboxPolicy
 from qatar.results import (METRICS, PALETTE, comparisons, csv_bytes, decision_rows, export_zip, flatten_rows,
-                           image_prompt, land_snapshot, model_json, narrative, png_map)
+                           image_prompt, land_snapshot, model_json, png_map)
+from qatar.story import (SCORECARD, VISIONS, chapters, consequences, describe, event_names, milestones, portfolio,
+                         readable_summary, shortfall_years, value, vision_name)
+from qatar.ui_components import chart, decision_table, labels, map_chart, methodology
 
-TITLE = "QATAR 2126 — The Land We Shape"
-PAGES = ("Experiment Lab", "Live Simulation", "Qatar Through Time", "National Dashboard", "Compare Ministers",
-         "Decision Archive", "Qatar in 2126", "Methodology and Transparency")
-LIMIT = 800
+TITLE = "Qatar 2126 — The Land We Shape"
+NAV = ("Create Your Future", "Explore Results", "Compare Futures", "About the Experiment")
+SCENARIOS = {"optimistic": "Optimistic", "moderate": "Moderate", "adverse": "Challenging"}
+SCENE_COPY = {
+    "optimistic": "Stable trade and faster improvements in renewable technology.",
+    "moderate": "A gradual transition with opportunities and setbacks.",
+    "adverse": "Stronger shocks and greater climate and resource pressure.",
+}
+DEFAULTS = {
+    "experience": "Explore the Future", "nav": NAV[0], "started": False, "simple_vision": "generalist",
+    "simple_years": 100, "simple_scenario": "moderate", "cfg_years": 100, "cfg_ministers": ["generalist"],
+    "cfg_budget": 28., "cfg_growth": .9, "cfg_transition": 1.3, "cfg_frequency": 1,
+    "cfg_seed": 42, "cfg_repeats": 1, "cfg_scenario": "moderate", "cfg_mode": "sandbox",
+    "cfg_name": "Custom", "cfg_export_maps": True,
+    **{f"simple_{index}": "Moderate" for index in range(len(SIMPLE))},
+    **{f"weight_{key}": 25. for key in KEYS},
+    **{f"assume_{key}": round(control.default * 100, 8) if control.percent else control.default
+       for key, control in PARAMETERS.items()},
+}
+CYCLE_LIMIT = 800
 AI_LIMIT = 12
-CURVES = ("#8f3452", "#51745b", "#436887", "#ad7037", "#736293", "#537078")
-DEFAULTS = dict(years=100, ministers=list(MINISTERS[:4]), scenario="moderate", budget=28., growth=.9,
-                transition=1.3, frequency=1, seed=42, repeats=1,
-                mode="Public Sandbox", **{f"weight_{key}": 25 for key in OBJECTIVES})
+PRIORITY = {"Low": 0, "Moderate": 1, "High": 2}
+COMPARABLE = ("gdp_per_capita", "wellbeing", "biodiversity", "innovation", "clean_share",
+              "energy_security", "water_security", "protected_area", "cash")
+
 st.set_page_config(page_title=TITLE, page_icon="🇶🇦", layout="wide")
-st.markdown("""
-<style>
-[data-testid="stAppViewContainer"] { background: #f8f4ec; }
-[data-testid="stMainBlockContainer"] { padding-top: 2.6rem; max-width: 1330px; }
-[data-testid="stSidebar"] { border-right: 1px solid #e2d7c5; }
-.q-title { background:#242a3c; color:#faf4e8; border-radius:14px; padding:clamp(1.35rem,4vw,3rem);
-  border-bottom:6px solid #893651; position:relative; overflow:hidden; margin-bottom:1.1rem; }
-.q-title h1 { color:#faf4e8; font-size:clamp(1.85rem,4vw,3.4rem); font-family:Georgia,serif;
-  font-weight:500; line-height:1.08; position:relative; margin:0; padding:0; z-index:1; }
-.q-title p { color:#e3d6c4; margin:.8rem 0 0; font-size:1.05rem; position:relative; z-index:1; }
-.q-title::after { content:""; position:absolute; width:310px;height:310px;right:-85px;top:-85px;
-  border-radius:50%; border:1px solid #b9947570; box-shadow:0 0 0 24px #b9947526,0 0 0 50px #b994751a,
-  0 0 0 77px #b9947512; }
-[data-testid="stMetric"] { background:#fffcf6; padding:.85rem 1rem; border:1px solid #e6dacc; border-radius:9px; }
-</style>
-<div class="q-title"><h1>QATAR 2126 — The Land We Shape</h1>
-<p>One country. Different priorities. A hundred years of consequences.</p></div>
-""", unsafe_allow_html=True)
-st.caption("Independent exploratory thought experiment. No official forecast or endorsed national development plan.")
-
-
-def set_defaults(example=False):
-    defaults = DEFAULTS | ({"years": 50, "scenario": "adverse", "frequency": 5} if example else {})
-    for key, value in defaults.items():
-        st.session_state["cfg_" + key] = value
-
-
-for key, value in DEFAULTS.items():
-    state_key = "cfg_" + key
-    st.session_state[state_key] = st.session_state.get(state_key, value)
-
-
-def labels(run):
-    return f"{run['minister'].title()} · run {run['repetition']}"
+st.html((ROOT / "assets/theme.css").read_text())
+for key, default in DEFAULTS.items():
+    st.session_state[key] = st.session_state.get(key, default)
+if pending := st.session_state.pop("pending_nav", None):
+    st.session_state.nav = pending
 
 
 @st.cache_data(show_spinner=False)
-def read_example():
-    pointer = ROOT / "examples" / "sample-output.txt"
-    if not pointer.is_file():
+def example_result():
+    pointer = ROOT / "examples/sample-output.txt"
+    if not pointer.exists():
         return None
-    path = ROOT / "outputs" / pointer.read_text().strip() / "state.json.gz"
-    with gzip.open(path, "rt") as file:
+    with gzip.open(ROOT / "outputs" / pointer.read_text().strip() / "state.json.gz", "rt") as file:
         return json.load(file)
 
 
-def mode_enabled():
-    return os.environ.get("QATAR_STREAMLIT_AI", "").lower() in {"true", "1", "yes"}
+@st.cache_data(show_spinner=False)
+def hero_image():
+    path = ROOT / "assets/doha-afterglow.webp"
+    return base64.b64encode(path.read_bytes()).decode() if path.exists() else ""
 
 
-def decision_table(rows):
-    frame = pd.DataFrame(rows)
-    if frame.empty:
-        st.caption("No proposals recorded.")
-        return
-    if "project" in frame:
-        frame["project"] = frame["project"].map(lambda code: CATALOGUE.get(code, {}).get("name", code))
-    visible = [key for key in ("year", "project", "cell", "municipality", "status", "cost", "reason", "rationale",
-                               "allocated_cells", "begins", "opens", "retires", "eventual_status", "opening_effects") if key in frame]
-    st.dataframe(frame[visible], width="stretch", hide_index=True,
-                 column_config={"cost": st.column_config.NumberColumn("Cost · QAR bn", format="%.2f")})
+def route(destination):
+    st.session_state.nav = destination
+    if destination == NAV[2]:
+        st.session_state.compare_anchor = st.session_state.get("run_select", 0)
 
 
-def live_slots():
-    progress = st.progress(0, text="Preparing the 2026 baseline")
-    headline, summary, log = st.empty(), st.empty(), st.empty()
-    return progress, headline, summary, log
+def finish(result, maps=True):
+    st.session_state.result = result
+    for key in ("comparison", "sensitivity", "export_bundle", "run_select", "year_choice", "land_year", "cell_inspector",
+                "compare_repetition", "compare_anchor"):
+        st.session_state.pop(key, None)
+    st.session_state.export_maps = maps
+    st.session_state.pending_nav = NAV[1]
+    st.rerun()
 
 
-def execute(config):
-    policy = AIPolicy(max_calls=AI_LIMIT) if config.mode == "ai" else SandboxPolicy()
-    progress, headline, summary, log = live_slots()
-    completed = 0
-    maximum = config.years * len(config.ministers) * config.repeats
+def perform(config, maps=True):
+    st.session_state.retry_config = config
+    st.session_state.retry_maps = maps
+    ui = st.status("Growing your Qatar", expanded=True, state="running")
+    total = config.years * len(config.ministers) * config.repeats
+    with ui:
+        st.caption("Each year updates the country, tests investment proposals and checks which projects can open.")
+        bar = st.progress(0.)
+        current_year, highlight = st.empty(), st.empty()
+    notes = []
     latest = []
+    processed = 0
 
-    def update(minister, repetition, state, decisions):
-        nonlocal completed, latest
-        completed += 1
-        if decisions:
-            latest = decisions
-        if completed == 1 or completed % max(1, maximum // 80) == 0 or completed == maximum:
-            progress.progress(completed / maximum, text=f"{completed:,} of {maximum:,} simulated years processed")
-            headline.markdown(f"**{minister.title()} · run {repetition + 1} · {state['year']}**")
-            summary.caption(f"GDP QAR {state['gdp']:,.0f} bn · {state['population']:.2f} million residents · "
-                            f"{state['operating']} assets operating · {state['building']} under construction")
-            with log.container():
-                decision_table(latest[-5:])
-        if state["year"] == START + config.years:
-            latest = []
+    def update(minister, repeat, state, decisions):
+        nonlocal processed, latest
+        processed += 1
+        approved = [row for row in decisions if row["status"] == "approved"]
+        events = [label for field, label in (("shock_recession", "Global recession"), ("shock_flood", "Coastal flooding"),
+                                             ("shock_heatwave", "Extreme heat")) if state.get(field)]
+        for row in approved[:2]:
+            code = row.get("analogue") or row["project"]
+            latest.append(f"{state['year']} · Approved {CATALOGUE[code]['name'].lower()}")
+        latest.extend(f"{state['year']} · {event}" for event in events)
+        notes.append((f"{state['year']} · {VISIONS[minister][0]} · {len(approved)} approvals · {len(decisions)} proposals",
+                      repeat + 1))
+        begin = START + ((state["year"] - START - 1) // 25) * 25
+        end = min(START + config.years, begin + 25)
+        if processed == 1 or processed % max(1, total // 30) == 0 or processed == total:
+            bar.progress(processed / total)
+            current_year.markdown(f"### {state['year']} · {VISIONS[minister][0]}\n\nChapter {begin}–{end}")
+            highlight.markdown("\n\n".join(latest[-3:]) or "Updating national conditions and preparing investments.")
 
-    st.session_state.result = run_experiment(config, policy, update)
-    st.session_state.pop("bundle", None)
-    st.success(f"Experiment {st.session_state.result['id']} completed. Explore its saved results in the sidebar.")
+    try:
+        policy = AIPolicy(max_calls=AI_LIMIT) if config.mode == "ai" else SandboxPolicy()
+        result = run_experiment(config, policy, update)
+    except Exception as exc:
+        ui.update(label="The simulation could not finish", state="error", expanded=True)
+        st.error("Your settings are still available. Try again or adjust the experiment.")
+        with st.expander("Technical details"):
+            st.write(type(exc).__name__, str(exc))
+            st.write([entry[0] for entry in notes[-10:]])
+        return
+    ui.update(label="Your future is ready", state="complete", expanded=False)
+    st.session_state.pop("retry_config", None)
+    finish(result, maps)
+
+
+def open_example():
+    result = example_result()
+    if result:
+        finish(result)
+
+
+def landing():
+    art = hero_image()
+    media = f'<img src="data:image/webp;base64,{art}" alt="">' if art else ""
+    phase = " is-running" if st.session_state.started else ""
+    st.html(f"""
+    <section class="futures-hero{phase}">{media}<div class="futures-veil"></div>
+      <div class="edition">QATAR 2126</div>
+      <h1>The Land We Shape</h1>
+      <p>One country. Different priorities. A hundred years of consequences.</p>
+    </section>
+    """)
+    if not st.session_state.started:
+        if st.button("Create Your Future", type="primary", key="start_journey"):
+            st.session_state.started = True
+            st.rerun()
+        st.markdown("Imagine inheriting Qatar as it exists today. You have a century to invest, build, protect and transform the country. Choose what matters most to you and discover how your decisions could shape its future.")
+        st.caption("An independent exploratory simulation. The future depends on the assumptions you choose.")
+        return
+    st.caption("An independent exploratory simulation. The future depends on the assumptions you choose.")
+    st.subheader("1. Choose your vision")
+    vision = st.radio("Choose your vision", MINISTERS, key="simple_vision", horizontal=True, label_visibility="collapsed",
+                      format_func=lambda code: f"**{VISIONS[code][2]}  {VISIONS[code][0]}**  \n{VISIONS[code][1]}")
+    weights = None
+    if vision == "custom":
+        st.caption("Set each priority to low, moderate or high. An all-low selection gives each objective equal weight.")
+        weights = simple_weights([PRIORITY[st.select_slider(label, tuple(PRIORITY), key=f"simple_{i}")]
+                                 for i, (label, _) in enumerate(SIMPLE)])
+    st.subheader("2. How far into the future?")
+    years = st.segmented_control("Time horizon", (25, 50, 100), format_func=lambda years: f"{years} years",
+                                 key="simple_years", label_visibility="collapsed", required=True)
+    st.html(f'<div class="year-pair">2026 <span>to</span> <strong>{START + years}</strong></div>')
+    st.subheader("3. What kind of world?")
+    scenario = st.radio("Global scenario", list(SCENARIOS), key="simple_scenario", label_visibility="collapsed",
+                        format_func=lambda key: f"**{SCENARIOS[key]}** · {SCENE_COPY[key]}")
+    if st.button("Shape My Qatar", type="primary", width="stretch"):
+        perform(Config(years=years, ministers=(vision,), scenario=scenario, policy_weights=weights))
+    if not st.session_state.get("result"):
+        if st.button("Explore a completed century run"):
+            open_example()
+
+
+def reset_controls(keys):
+    for key in keys:
+        st.session_state[key] = DEFAULTS[key]
+
+
+def collect_lab_config():
+    s = st.session_state
+    params = {key: (s[f"assume_{key}"] / 100 if control.percent else s[f"assume_{key}"])
+              for key, control in PARAMETERS.items()}
+    return Config(years=s.cfg_years, ministers=s.cfg_ministers, seed=s.cfg_seed, mode=s.cfg_mode,
+                  scenario=s.cfg_scenario, budget=s.cfg_budget, population_growth=s.cfg_growth / 100,
+                  transition=s.cfg_transition / 100, frequency=s.cfg_frequency, repeats=s.cfg_repeats,
+                  policy_weights=tuple(s[f"weight_{key}"] for key in KEYS),
+                  assumptions=params, minister_name=s.cfg_name.strip() or "Custom")
+
+
+def advanced_number(control):
+    mul = 100 if control.percent else 1
+    key = "assume_" + control.key
+    label = control.label + (" (%)" if control.percent else "")
+    low, high = (round(control.low * mul, 8), round(control.high * mul, 8))
+    if control.key == "max_scale":
+        st.number_input(label, int(low), int(high), step=int(control.step), key=key, help=control.help)
+    else:
+        st.number_input(label, float(low), float(high), step=float(control.step), key=key, help=control.help)
+
+
+def save_profile():
+    name = st.session_state.cfg_name.strip() or "Custom"
+    registry = st.session_state.setdefault("saved_profiles", {})
+    registry[name] = {key: st.session_state[f"weight_{key}"] for key in KEYS}
+
+
+def load_profile():
+    name = st.session_state.saved_profile
+    if name in st.session_state.saved_profiles:
+        st.session_state.cfg_name = name
+        for key, value in st.session_state.saved_profiles[name].items():
+            st.session_state[f"weight_{key}"] = value
+
+
+def load_uploaded_config():
+    try:
+        uploaded = st.session_state.cfg_upload
+        if uploaded is None:
+            return
+        if uploaded.size > 200_000:
+            raise ValueError("Choose a configuration file under 200 KB.")
+        raw = json.loads(uploaded.getvalue())
+        if not isinstance(raw, dict):
+            raise ValueError("Choose a JSON experiment configuration.")
+        config = Config.model_validate(raw.get("config", raw))
+        values = dict(cfg_years=max(10, config.years), cfg_ministers=list(config.ministers), cfg_seed=config.seed,
+                      cfg_mode=config.mode if live_available() else "sandbox", cfg_scenario=config.scenario,
+                      cfg_budget=config.budget, cfg_growth=config.population_growth * 100,
+                      cfg_transition=config.transition * 100, cfg_frequency=config.frequency, cfg_repeats=min(5, config.repeats),
+                      cfg_name=config.minister_name)
+        from qatar.config import policy_weights_for
+        values.update({f"weight_{key}": weight * 100 for key, weight in zip(KEYS, policy_weights_for("custom", config))})
+        for key, control in PARAMETERS.items():
+            actual = getattr(config.assumptions, key)
+            values[f"assume_{key}"] = round(actual * 100, 8) if control.percent else actual
+        st.session_state.update(values)
+        st.session_state.cfg_upload_status = "Configuration loaded within Research Lab limits."
+    except (ValueError, TypeError) as exc:
+        st.session_state.cfg_upload_status = f"Could not load settings. {exc}"
+
+
+def live_available():
+    return os.getenv("QATAR_STREAMLIT_AI", "").lower() in {"1", "true", "yes"}
 
 
 def lab():
-    st.header("Experiment Lab")
-    st.write("Give different ministers the same starting country and external events. Change the policy priorities, then compare the paths they take.")
-    left, right = st.columns([1.1, 1], gap="large")
-    with left:
-        st.subheader("Experiment design")
-        st.slider("Duration (years after 2026)", 10, 100, key="cfg_years")
-        st.multiselect("Ministers", MINISTERS, format_func=str.title, key="cfg_ministers")
-        st.selectbox("Scenario", ("optimistic", "moderate", "adverse"), format_func=str.title, key="cfg_scenario")
-        a, b = st.columns(2)
-        a.number_input("Development budget (QAR bn/year)", 0., 120., step=1., key="cfg_budget")
-        b.selectbox("Decision cycle (years)", (1, 5, 10), key="cfg_frequency")
-        a.number_input("Random seed", 0, 2**32 - 1, key="cfg_seed")
-        b.number_input("Paired repetitions", 1, 5, key="cfg_repeats")
-    with right:
-        st.subheader("Baseline and priorities")
-        st.slider("Underlying population growth (%)", -2., 3.5, step=.1, key="cfg_growth")
-        st.slider("Annual hydrocarbon transition rate (%)", 0., 5.5, step=.1, key="cfg_transition")
-        st.selectbox("Simulation mode", ("Public Sandbox", "Autonomous AI Experiment"), key="cfg_mode")
-        if st.session_state.cfg_mode == "Public Sandbox":
-            st.caption("Uses a transparent, rule-based investment policy. No API key is needed.")
-        else:
-            st.caption("Uses a configured language model API. Paid execution is disabled on public instances by default.")
-        with st.expander("Custom Minister objective weights", expanded="custom" in st.session_state.cfg_ministers):
-            st.caption("Select Custom to use these weights. Primary profiles use 55% for their priority and 15% each elsewhere.")
-            weight_cols = st.columns(2)
-            names = ("Economy", "Environment", "Technology and innovation", "Human wellbeing")
-            weights = [weight_cols[i % 2].slider(names[i], 0, 100, key=f"cfg_weight_{key}")
-                       for i, key in enumerate(OBJECTIVES)]
-            if sum(weights):
-                st.caption("Normalised: " + " · ".join(f"{name} {value/sum(weights):.0%}" for name, value in zip(names, weights)))
-    cfg = {key: st.session_state["cfg_" + key] for key in DEFAULTS}
-    cycles = cfg["years"] * len(cfg["ministers"]) * cfg["repeats"]
-    decisions = ((cfg["years"] - 1) // cfg["frequency"] + 1) * len(cfg["ministers"]) * cfg["repeats"]
-    is_ai = cfg["mode"] == "Autonomous AI Experiment"
-    st.info(f"{cycles:,} annual simulation cycles · {decisions:,} scheduled ministerial decisions · "
-            f"2026–{START + cfg['years']}")
-    unavailable = not cycles or cycles > LIMIT or not sum(weights) or (is_ai and (not mode_enabled() or decisions > AI_LIMIT))
-    if cycles > LIMIT:
-        st.warning(f"Public runs are limited to {LIMIT} annual cycles. Reduce duration, ministers or repetitions.")
-    if is_ai and (not mode_enabled() or decisions > AI_LIMIT):
-        st.warning(f"AI runs require the local opt-in setting and allow up to {AI_LIMIT} API calls per run.")
-    buttons = st.columns([1, 1, 1, 2])
-    run = buttons[0].button("Run Experiment", type="primary", disabled=unavailable)
-    buttons[1].button("Reset Configuration", on_click=set_defaults)
-    buttons[2].button("Load Example Experiment", on_click=set_defaults, args=(True,))
-    if buttons[3].button("Open Completed Century Run"):
-        example = read_example()
-        if example:
-            st.session_state.result = example
-            st.session_state.pop("bundle", None)
-            st.success("Loaded the saved four-minister run. Browse its results in the sidebar.")
-        else:
-            st.warning("The packaged example file is unavailable. Run your configuration to explore results.")
-    if run:
-        try:
-            config = Config(years=cfg["years"], ministers=cfg["ministers"], scenario=cfg["scenario"], budget=cfg["budget"],
-                            population_growth=cfg["growth"] / 100, transition=cfg["transition"] / 100,
-                            frequency=cfg["frequency"], seed=cfg["seed"], repeats=cfg["repeats"],
-                            mode="ai" if is_ai else "sandbox", custom_weights=weights)
-            execute(config)
-        except ValueError as exc:
-            st.error(str(exc))
+    st.title("Research Lab")
+    st.write("Change the assumptions, choose policy weights and run paired experiments from the same starting conditions.")
+    st.caption("Geography and historical references are listed with provenance. The editable settings are experimental assumptions.")
+    with st.expander("Experiment design", expanded=True):
+        a, b, c = st.columns(3)
+        a.slider("Duration (years)", 10, 100, key="cfg_years")
+        b.number_input("Random seed", 0, 2**32 - 1, key="cfg_seed", help="Use the same seed to give each vision the same sequence of external shocks.")
+        c.number_input("Paired repetitions", 1, 5, key="cfg_repeats")
+        a.selectbox("Global scenario", list(SCENARIOS), format_func=SCENARIOS.get, key="cfg_scenario")
+        b.selectbox("Decision interval (years)", (1, 5, 10), key="cfg_frequency")
+        modes = ("sandbox", "ai") if live_available() else ("sandbox",)
+        c.selectbox("Decision engine", modes, key="cfg_mode",
+                    format_func=lambda mode: {"sandbox": "Public Sandbox", "ai": "AI Research Experiment"}[mode])
+        st.multiselect("Comparison group", MINISTERS, format_func=lambda code: VISIONS[code][0], key="cfg_ministers")
+        st.checkbox("Include maps in data exports", key="cfg_export_maps")
+        st.button("Reset experiment design", on_click=reset_controls,
+                  args=(("cfg_years", "cfg_seed", "cfg_repeats", "cfg_scenario", "cfg_frequency", "cfg_mode",
+                         "cfg_ministers", "cfg_export_maps"),))
+    for group, controls in CONTROLS.items():
+        extra = ()
+        with st.expander(group):
+            if group == "Economy & public finances":
+                first, second = st.columns(2)
+                first.number_input("Annual development budget (QAR bn)", 0., 120., step=1., key="cfg_budget")
+                second.number_input("Annual hydrocarbon transition (%)", 0., 5.5, step=.1, key="cfg_transition",
+                                    help="Year-on-year reduction in hydrocarbon output before price changes.")
+                extra = ("cfg_budget", "cfg_transition")
+            elif group == "Population & society":
+                st.number_input("Underlying annual population growth (%)", -2., 3.5, step=.1, key="cfg_growth")
+                extra = ("cfg_growth",)
+            cells = st.columns(2)
+            for i, control in enumerate(controls):
+                with cells[i % 2]:
+                    advanced_number(control)
+            st.button(f"Reset {group.lower()}", on_click=reset_controls,
+                      args=(tuple("assume_" + control.key for control in controls) + extra,))
+    with st.expander("Ministerial priorities"):
+        st.caption("Choose My Own Qatar in the comparison group to use these weights. Any edits here affect only that profile.")
+        for group, objectives in GROUPS.items():
+            st.markdown(f"**{group}**")
+            cols = st.columns(2)
+            for index, objective in enumerate(objectives):
+                cols[index % 2].slider(objective.label, 0., 100., key=f"weight_{objective.id}", help=objective.measure)
+        st.text_input("Custom minister name", key="cfg_name", max_chars=40)
+        st.button("Save custom minister for this session", on_click=save_profile)
+        if registry := st.session_state.get("saved_profiles"):
+            st.selectbox("Saved ministers", ["Choose a profile", *registry], key="saved_profile", on_change=load_profile)
+        st.button("Reset ministerial priorities", on_click=reset_controls,
+                  args=(("cfg_name", *("weight_" + key for key in KEYS)),))
+    with st.expander("Reproduce a configuration"):
+        st.file_uploader("Import a configuration JSON", type="json", key="cfg_upload", on_change=load_uploaded_config)
+        if status := st.session_state.get("cfg_upload_status"):
+            st.caption(status)
+        st.caption("Compare Futures can vary one assumption while holding profiles, seed and scenario fixed.")
+    s = st.session_state
+    cycles = s.cfg_years * len(s.cfg_ministers) * s.cfg_repeats
+    calls = len(range(START + 1, START + s.cfg_years - MIN_LEAD + 1, s.cfg_frequency)) * len(s.cfg_ministers) * s.cfg_repeats
+    st.caption(f"{cycles:,} simulated minister-years · up to {calls:,} decision rounds")
+    blocked = not cycles or cycles > CYCLE_LIMIT or (s.cfg_mode == "ai" and calls > AI_LIMIT)
+    if blocked:
+        st.warning(f"Select at least one vision. A run can use up to {CYCLE_LIMIT} minister-years or {AI_LIMIT} live decision rounds.")
+    if s.cfg_ministers:
+        config = collect_lab_config()
+        st.download_button("Export settings JSON", config.model_dump_json(indent=2), "qatar-settings.json", "application/json")
+        if st.button("Run research experiment", type="primary", disabled=blocked):
+            perform(config, s.cfg_export_maps)
 
 
-def select_run(result, key):
+def selected_run(result):
     runs = result["runs"]
-    index = st.selectbox("Minister and repetition", range(len(runs)), format_func=lambda i: labels(runs[i]), key=key)
+    if len(runs) == 1:
+        return runs[0]
+    index = st.selectbox("Vision and repetition", range(len(runs)), format_func=lambda i: labels(runs[i]), key="run_select")
     return runs[index]
 
 
-def map_chart(geo, run, year, key):
-    uses = land_snapshot(geo, run, year)
-    left, right = min(c["x"] for c in geo), max(c["x"] for c in geo)
-    bottom, top = min(c["y"] for c in geo), max(c["y"] for c in geo)
-    codes = {code: i for i, code in enumerate(PALETTE)}
-    z = np.full((top - bottom + 1, right - left + 1), np.nan)
-    text = np.full(z.shape, "", dtype=object)
-    for cell in geo:
-        row, col = cell["y"] - bottom, cell["x"] - left
-        use = uses[cell["id"]]
-        z[row, col] = codes[use]
-        text[row, col] = f"{cell['id']} · {cell['municipality']}<br>{PALETTE[use][0]}"
-    scale = [(position / len(PALETTE), colour) for i, (_, colour) in enumerate(PALETTE.values()) for position in (i, i + 1)]
-    fig = go.Figure(go.Heatmap(z=z, x=list(range(left, right + 1)), y=list(range(bottom, top + 1)),
-                             text=text, hovertemplate="%{text}<extra></extra>", hoverongaps=False,
-                             zmin=-.5, zmax=len(PALETTE) - .5, colorscale=scale, showscale=False))
-    fig.update_yaxes(scaleanchor="x", scaleratio=1, visible=False)
-    fig.update_xaxes(visible=False)
-    fig.update_layout(height=555, margin=dict(l=0, r=0, t=2, b=2), plot_bgcolor="#eee7db", paper_bgcolor="#eee7db")
-    st.plotly_chart(fig, width="stretch", key=key, config={"displaylogo": False, "scrollZoom": True})
+def scorecard(run):
+    first, last = run["annual"][0], run["annual"][-1]
+    cards = []
+    for title, key, unit, definition, color in SCORECARD:
+        a, b = value(first, key), value(last, key)
+        bar = f'<meter min="0" max="100" value="{b:.1f}" aria-label="{title}"></meter>' if unit == "/100" else ""
+        cards.append(f'<article class="score-card" style="--accent:{color}"><b>{title}</b>'
+                     f'<div class="score-value">{b:,.1f}</div><small>{unit} · 2026 baseline {a:,.1f}</small>'
+                     f'{bar}<small>{definition}</small></article>')
+    st.html('<div class="score-grid">' + "".join(cards) + "</div>")
 
 
-def maps(result):
-    st.header("Qatar Through Time")
-    run = select_run(result, "map_run")
-    final = run["annual"][-1]["year"]
-    year = st.slider("Saved simulation year", START, final, final)
-    geo = result["geography"]
-    left, right = st.columns([1.65, 1], gap="large")
-    with left:
-        map_chart(geo, run, year, "explorer_map")
-        st.caption("Made with Natural Earth and Qatar Open Data / geoBoundaries · © OpenStreetMap contributors")
-        st.download_button("Download this map (PNG)", png_map(geo, run, year), f"qatar-{year}.png", "image/png")
-    with right:
-        st.subheader("Land-use legend")
-        st.markdown("<br>".join(f'<span style="color:{color}">■</span> {name}' for name, color in PALETTE.values()),
-                    unsafe_allow_html=True)
-        st.subheader("Inspect a cell")
-        st.caption("Hover on the grid for a cell ID, then search for it here. History includes commitments through the displayed year.")
-        index = {c["id"]: c for c in geo}
-        cell_id = st.selectbox("Cell ID", sorted(index), placeholder="Search by cell ID", index=None)
+def timeline(run):
+    st.subheader("How your country evolved")
+    for chapter in chapters(run):
+        events = ", ".join(f"{count} {name.lower()} {'event' if count == 1 else 'events'}"
+                           for name, count in chapter["events"].most_common()) or "No recession, flood or heatwave flags"
+        st.html(f'<div class="chapter"><b>{chapter["begin"]}–{chapter["end"]} · {escape(chapter["highlight"])}</b>'
+                f'<div>{chapter["builds"]} projects opened. {chapter["metric"]} changed by {chapter["change"]:+,.1f}. '
+                f'{escape(events)}.</div></div>')
+    states = {row["year"]: row for row in run["annual"]}
+    year = st.select_slider("Travel to a simulated year", options=list(states), value=max(states), key="year_choice")
+    shortcuts = st.selectbox("Jump to a milestone", [None, *milestones(run)], format_func=lambda y: str(y) if y else "Choose a milestone")
+    if shortcuts is not None:
+        year = shortcuts
+    current = states[year]
+    st.markdown(f"### {year}")
+    cols = st.columns(3)
+    cols[0].metric("Population", f"{current['population']:.2f}m")
+    cols[1].metric("Quality of life", f"{current['wellbeing']:.1f}/100")
+    cols[2].metric("Operating projects", str(current["operating"]))
+    events = next((event_names(event) for event in run["events"] if event["year"] == year), [])
+    st.write(" · ".join(events) if events else "No recession, flood or heatwave flag this year.")
+    opened = [asset["title"] for asset in run["assets"] if asset["opens"] == year]
+    approved = [asset["title"] for row in run["decisions"] if row["year"] == year and row["status"] == "approved"
+                for asset in run["assets"] if asset["id"] == row["asset_id"]]
+    if opened:
+        st.write("Opened this year · " + ", ".join(opened[:8]))
+    if approved:
+        st.write("Approved this year · " + ", ".join(approved[:8]))
+    status = current.get("decision_status")
+    if status is None and year + MIN_LEAD > max(states):
+        status = "Too late to complete a new project before the final year."
+    if status:
+        st.caption(status)
+    st.caption(f"Capital paid this year QAR {current['capex']:,.1f} bn · Annual maintenance QAR {current['maintenance']:,.1f} bn")
+
+
+def map_legend():
+    entries = [f'<span><i style="background:{colour}"></i>{escape(label)}</span>'
+               for label, colour in PALETTE.values()]
+    st.html('<div class="map-legend" aria-label="Map legend">' + "".join(entries) + "</div>")
+
+
+def land_view(result, run):
+    st.subheader("Explore the land")
+    geo, first, last = result["geography"], run["annual"][0], run["annual"][-1]
+    before, after = st.columns(2)
+    before.image(png_map(geo, run, first["year"]), caption=f'{first["year"]} · Starting land use')
+    after.image(png_map(geo, run, last["year"]), caption=f'{last["year"]} · Final land use')
+    st.caption("Boundary and mapped features from Natural Earth, Qatar Open Data / geoBoundaries and © OpenStreetMap contributors.")
+    year = st.slider("Saved simulation year", START, last["year"], last["year"], key="land_year")
+    map_legend()
+    cells, facts = st.columns([1.2, 1], gap="medium")
+    with cells:
+        map_chart(geo, run, year, "main_grid")
+    with facts:
+        states = {row["year"]: row for row in run["annual"]}
+        by_use = states[year]["land_area"]
+        st.dataframe([{"Land use": PALETTE[use][0], "Area (km²)": round(area, 1),
+                       "Change since 2026 (km²)": round(area - first["land_area"].get(use, 0.), 1)}
+                      for use, area in by_use.items() if area > .01], hide_index=True)
+        index = {cell["id"]: cell for cell in geo}
+        cell_id = st.selectbox("Cell ID", index, index=None, placeholder="Find an ID shown on the map", key="cell_inspector")
         if cell_id:
             cell = index[cell_id]
-            st.write(f"**{cell_id} · {cell['municipality']}**")
             use = land_snapshot(geo, run, year)[cell_id]
-            st.write(dict(use=PALETTE[use][0], initial_status=cell["status"], area_km2=cell["area"],
-                          access=cell["access"], utility_connections="unverified",
-                          ownership=cell["ownership"], latitude=cell["lat"],
-                          longitude=cell["lon"], exposure_proxy=cell["flood"], habitat_sensitivity=cell["sensitivity"],
-                          source=cell["evidence"]))
-            approvals = {entry["asset_id"]: entry["year"] for entry in run["decisions"] if entry["status"] == "approved"}
-            rows = []
+            st.markdown(f"**{cell_id} · {escape(cell['municipality'])}**")
+            st.write(f"{PALETTE[use][0]} · {cell['area']:.2f} km² · {cell['evidence']}")
+            st.caption(f"Starting status {cell['status']} · Access {cell['access']} · Exposure proxy {cell['flood']:.2f}")
             for asset in run["assets"]:
-                if cell_id in asset["cells"] and approvals[asset["id"]] <= year:
-                    status = ("retired" if year >= asset["retires"] else "operating" if year >= asset["opens"]
-                              else "building" if year >= asset["start"] else "scheduled")
-                    rows.append(dict(project=asset["title"], committed=approvals[asset["id"]], status=status))
-            if rows:
-                st.dataframe(rows, hide_index=True)
-            else:
-                st.caption("No development history through this year.")
+                approved = asset["start"] - 1
+                if cell_id in asset["cells"]:
+                    row = next((row for row in run["decisions"] if row["asset_id"] == asset["id"]), None)
+                    if row:
+                        approved = row["year"]
+                    if approved <= year:
+                        status = ("retired" if year >= asset["retires"] else "operating" if year >= asset["opens"]
+                                  else "under construction" if year >= asset["start"] else "scheduled")
+                        st.write(f"{asset['title']} · {status} · approved {approved}")
+    st.download_button("Download this year’s map", png_map(geo, run, year), f"qatar-{year}.png", "image/png")
 
 
-def chart(runs, metric, key):
-    title, unit = METRICS[metric]
-    fig = go.Figure()
-    for i, run in enumerate(runs):
-        fig.add_scatter(x=[row["year"] for row in run["annual"]], y=[row[metric] for row in run["annual"]],
-                        name=labels(run), mode="lines", line=dict(color=CURVES[i % len(CURVES)], width=2.3))
-    fig.update_layout(yaxis_title=f"{title} ({unit})", hovermode="x unified", height=350,
-                      plot_bgcolor="#fffcf6", paper_bgcolor="#f8f4ec",
-                      legend=dict(orientation="h", y=-.24), margin=dict(l=8, r=8, t=16, b=10))
-    fig.update_yaxes(gridcolor="#eee3d5")
-    st.plotly_chart(fig, width="stretch", key=key)
-
-
-def dashboard(result):
-    st.header("National Dashboard")
-    run = select_run(result, "dashboard_run")
-    options = {row["year"]: row for row in run["annual"]}
-    year = st.select_slider("Show snapshot for year", options=list(options), value=max(options))
-    row = options[year]
-    for offset in range(0, len(METRICS), 4):
-        for col, (key, (title, unit)) in zip(st.columns(4), list(METRICS.items())[offset:offset + 4]):
-            col.metric(title, f"{row[key]:,.1f}{unit}" if unit in ("%", "/100") else f"{row[key]:,.1f} {unit}")
-    metric = st.selectbox("Annual indicator", list(METRICS), format_func=lambda key: METRICS[key][0])
-    chart([run], metric, "national_chart")
-    st.caption("Scores ending in /100 are composites or index proxies. Supply-to-demand ratios can exceed 100%. Full definitions are in Methodology and Transparency.")
-    st.download_button("Download all annual statistics", csv_bytes(flatten_rows(result)), "annual.csv", "text/csv")
-
-
-def compare(result):
-    st.header("Compare Ministers")
-    options = list(range(len(result["runs"])))
-    chosen = st.multiselect("Runs to compare", options, default=options[:min(len(options), 4)],
-                            format_func=lambda i: labels(result["runs"][i]))
-    if not chosen:
-        st.info("Select at least one run to compare results.")
-        return
-    runs = [result["runs"][i] for i in chosen]
-    metric = st.selectbox("Compare over time", list(METRICS), format_func=lambda key: METRICS[key][0])
-    chart(runs, metric, "compare_chart")
-    start = runs[0]["annual"][0]
-    st.caption(f"Shared 2026 starting point · GDP QAR {start['gdp']:,.0f} bn · "
-               f"{start['population']:.2f} million residents · {start['protected_area']:.1f} km² protected")
-    rows = list(comparisons({**result, "runs": runs}))
-    frame = pd.DataFrame(rows)
-    fields = ["minister", "repetition", "gdp", "wellbeing", "diversification", "innovation", "biodiversity",
-              "cumulative_capex", "cumulative_maintenance", "future_maintenance", "final_energy_use", "final_water_use",
-              "major_investments"]
-    st.dataframe(frame[fields], width="stretch", hide_index=True)
-    st.dataframe(frame[["minister", "repetition", *[name for name in frame if name.startswith("change_land_")]]]
-                 .fillna(0), width="stretch", hide_index=True)
-    st.download_button("Download comparison table", csv_bytes(rows), "comparison.csv", "text/csv")
-    for first in range(0, len(runs), 2):
-        for col, run in zip(st.columns(2), runs[first:first + 2]):
-            with col:
-                year = run["annual"][-1]["year"]
-                st.subheader(f"{labels(run)} · {year}")
-                st.image(png_map(result["geography"], run, year), width="stretch")
-
-
-def archive(result):
-    st.header("Decision Archive")
-    run = select_run(result, "archive_run")
-    filters = st.columns([2, 1])
-    text = filters[0].text_input("Search project, site or rationale").casefold()
-    status = filters[1].selectbox("Validation status", ("all", "approved", "rejected"))
-    locations = {c["id"]: c["municipality"] for c in result["geography"]}
-    rows = [{**row, "municipality": locations.get(row.get("cell"), "")} for row in decision_rows(run)]
-    decision_table([row for row in rows if (status == "all" or row["status"] == status) and
-                    (not text or text in (str(row) + CATALOGUE.get(row["project"], {}).get("name", "")).casefold())])
-    st.download_button("Download decision archive", csv_bytes(rows), "decisions.csv", "text/csv")
+def results_archive(result, run):
+    st.subheader("Decisions and national data")
+    state = pd.DataFrame(run["annual"]).drop(columns=["land_area"])
+    columns = [key for key in ("year", "gdp", "population", "wellbeing", "biodiversity", "innovation", "energy_security",
+                               "water_security", "electricity_emissions", "cultural_capacity", "debt_share", "capex", "maintenance",
+                               "future_maintenance", "decision_status") if key in state]
+    st.dataframe(state[columns], hide_index=True)
+    year = st.selectbox("Decision year", [None, *(row["year"] for row in run["annual"][1:])],
+                        format_func=lambda i: str(i) if i else "All years")
+    status = st.selectbox("Decision status", ("All", "approved", "rejected"))
+    rows = list(decision_rows(run))
+    shown = [row for row in rows if (year is None or row["year"] == year) and (status == "All" or row["status"] == status)]
+    if year is not None and not shown:
+        selected = next(state for state in run["annual"] if state["year"] == year)
+        if selected.get("decision_status"):
+            st.caption(selected["decision_status"])
+    decision_table(shown)
+    st.download_button("Download all decisions for this run", csv_bytes(rows), "decisions.csv", "text/csv")
     if run["ai_audit"]:
-        summary = [{k: audit.get(k) for k in ("year", "status", "errors", "usage", "response_model")}
-                   for audit in run["ai_audit"]]
-        st.subheader("Language model audit")
-        for audit in summary:
-            audit["errors"] = json.dumps(audit["errors"], ensure_ascii=False)
-            audit["usage"] = json.dumps(audit["usage"], ensure_ascii=False)
-        st.dataframe(summary, hide_index=True)
-        st.download_button("Download complete AI request and response audit", model_json(run["ai_audit"]),
-                           "ai-audit.json", "application/json")
+        with st.expander("AI provider and technical logs"):
+            st.write([{key: audit.get(key) for key in ("year", "status", "errors", "usage", "response_model")}
+                      for audit in run["ai_audit"]])
+            st.download_button("Download request and response logs", model_json(run["ai_audit"]), "ai-audit.json", "application/json")
 
 
-def horizon(result):
-    st.header(f"Qatar in {result['runs'][0]['annual'][-1]['year']}")
-    report = narrative(result)
-    st.download_button("Download final report", report, "report.md", "text/markdown")
-    st.markdown(report.split("\n", 2)[-1])
-    run = select_run(result, "report_run")
-    prompt = image_prompt(result, run)
-    st.subheader("Image-generation prompt")
-    st.caption("For an artistic interpretation of the simulated result.")
-    st.text_area("Prompt grounded in the saved experiment", prompt, height=160)
-    st.download_button("Download prompt", prompt, "image-prompt.txt", "text/plain")
-    if st.button("Prepare complete export"):
-        st.session_state.bundle = export_zip(result)
-    if "bundle" in st.session_state:
-        st.download_button("Download experiment bundle", st.session_state.bundle, f"qatar-{result['id']}.zip",
-                           "application/zip")
+def downloads(result, run):
+    st.subheader("Take this future with you")
+    st.download_button("Download readable summary", readable_summary(run), "your-qatar.txt", "text/plain")
+    st.download_button("Download annual simulation data", csv_bytes(flatten_rows(result)), "qatar-annual.csv", "text/csv")
+    with st.expander("Share this experiment"):
+        st.caption("Copy the configuration using the code block’s copy control, or download it for the Research Lab. It contains no API credentials.")
+        config = json.dumps(result["config"], ensure_ascii=False, indent=2)
+        st.code(config, language="json")
+        st.download_button("Download experiment configuration", config, "qatar-config.json", "application/json")
+        if result["revision"] != MODEL_REVISION:
+            st.caption("This archive used an older engine revision. Re-running the configuration uses the current model.")
+    with st.expander("Create an artistic visualisation"):
+        st.caption("This prompt describes the recorded outcome. An image made from it is an artistic interpretation.")
+        st.code(image_prompt(result, run), language=None, wrap_lines=True)
+    if st.button("Prepare full experiment archive"):
+        st.session_state.export_bundle = export_zip(result, include_maps=st.session_state.get("export_maps", True))
+    if bundle := st.session_state.get("export_bundle"):
+        st.download_button("Download full experiment archive", bundle, f"qatar-{result['id']}.zip", "application/zip")
 
 
-def live(result):
-    st.header("Live Simulation")
-    st.caption("Actual execution progress and decisions appear in Experiment Lab while a run is in progress.")
-    run = select_run(result, "live_run")
-    annual = {row["year"]: row for row in run["annual"]}
-    year = st.select_slider("Review simulated year", options=list(annual), value=max(annual))
-    row = annual[year]
-    st.progress(1., text=f"Run complete · {len(annual)-1} simulated years")
-    st.write(f"**{year}** · {row['operating']} assets operating · {row['building']} building · {row['scheduled']} scheduled")
-    st.write(f"GDP QAR {row['gdp']:,.1f} bn · annual capex QAR {row['capex']:,.1f} bn · "
-             f"quality of life {row['wellbeing']:.1f}/100")
-    decision_table([entry for entry in decision_rows(run) if entry["year"] == year])
-    if failures := [entry for entry in run["ai_audit"] if entry["status"] != "ok"]:
-        st.warning(f"{len(failures)} AI cycles failed or contained invalid proposals. See the Decision Archive for the audit.")
+def results(result):
+    if not result:
+        st.title("Explore Results")
+        st.write("Create a vision for Qatar to see the places, projects and turning points it produced.")
+        st.button("Create your first future", on_click=route, args=(NAV[0],), type="primary")
+        if st.button("Open the completed example"):
+            open_example()
+        return
+    run = selected_run(result)
+    last = run["annual"][-1]
+    st.caption("Public Sandbox · rule-based simulation" if result["config"]["mode"] == "sandbox"
+               else "AI Research Experiment · language-model decisions, subject to engine feasibility")
+    st.title(f"Your Qatar in {last['year']}")
+    st.subheader(vision_name(run))
+    st.write(describe(run))
+    remaining = consequences(run)["What remains unfinished"]
+    st.caption(remaining)
+    left, right = st.columns(2)
+    left.button("Try a different vision", on_click=route, args=(NAV[0],))
+    right.button("Compare with Balanced Qatar", on_click=route, args=(NAV[2],), type="primary")
+    sections = ("Scorecard", "Journey through time", "Explore the land", "Trade-offs", "Decisions & data", "Share & download")
+    section = st.segmented_control("Inspect results", sections, default=sections[0], required=True, label_visibility="collapsed")
+    if section == sections[0]:
+        scorecard(run)
+        st.caption(f"{last['operating']} projects operating · QAR {last['cumulative_capex']:,.1f} bn capital invested · "
+                   f"{last['protected_area']:,.1f} km² tracked as protected")
+    elif section == sections[1]:
+        timeline(run)
+    elif section == sections[2]:
+        land_view(result, run)
+    elif section == sections[3]:
+        for title, paragraph in consequences(run).items():
+            st.subheader(title)
+            st.write(paragraph)
+    elif section == sections[4]:
+        results_archive(result, run)
+    else:
+        downloads(result, run)
 
 
-def methodology():
-    st.header("Methodology and Transparency")
-    st.markdown((ROOT / "METHODOLOGY.md").read_text())
-    st.subheader("Data provenance")
-    st.dataframe(pd.DataFrame(RESEARCH), width="stretch", hide_index=True,
-                 column_config={"url": st.column_config.LinkColumn("Source")})
-    st.download_button("Download provenance", model_json(RESEARCH), "provenance.json", "application/json")
-    with st.expander("Investment catalogue engineering parameters"):
-        st.dataframe(pd.DataFrame.from_dict(CATALOGUE, orient="index"), width="stretch")
+def paired_run(result, other):
+    original = selected_run_for_pair(result)
+    config = Config.model_validate({**result["config"], "mode": "sandbox", "repeats": 1,
+                                    "ministers": tuple(dict.fromkeys((original, other)))})
+    with st.spinner("Running both futures under the same external events…"):
+        st.session_state.comparison = run_experiment(config, SandboxPolicy())
 
 
-page = st.sidebar.radio("Explore", PAGES, label_visibility="collapsed")
+def selected_run_for_pair(result):
+    index = st.session_state.get("compare_anchor", 0)
+    return result["runs"][min(index, len(result["runs"]) - 1)]["minister"]
+
+
+def sensitivity_view(result):
+    with st.expander("Test one assumption"):
+        st.caption("Rerun the current profiles twice under the same seed, changing one setting. Both runs use the Public Sandbox.")
+        options = ["budget", "population_growth", "transition", *PARAMETERS]
+        titles = {"budget": "Annual budget (QAR bn)", "population_growth": "Underlying population growth (%)",
+                  "transition": "Annual hydrocarbon transition (%)"}
+        key = st.selectbox("Assumption to vary", options, format_func=lambda k: titles[k] if k in titles else PARAMETERS[k].label,
+                           key="sensitivity_key")
+        config = Config.model_validate({**result["config"], "mode": "sandbox"})
+        if key in titles:
+            low, high = {"budget": (0., 120.), "population_growth": (-2., 3.5), "transition": (0., 5.5)}[key]
+            factor = 1 if key == "budget" else 100
+            prior = getattr(config, key)
+        else:
+            control = PARAMETERS[key]
+            factor = 100 if control.percent else 1
+            low, high, prior = control.low * factor, control.high * factor, getattr(config.assumptions, key)
+        st.caption(f"Current value {prior * factor:g}")
+        input_key = f"sense_{result['id']}_{key}"
+        if key == "max_scale":
+            change = st.number_input("Alternative value", int(low), int(high), value=int(prior), step=1, key=input_key)
+        else:
+            change = st.number_input("Alternative value", float(low), float(high),
+                                     value=float(min(high, max(low, prior * factor))), step=.1, key=input_key)
+        blocked = config.years * len(config.ministers) * config.repeats * 2 > CYCLE_LIMIT
+        if blocked:
+            st.caption("Use a shorter experiment or fewer visions to stay within the sensitivity run limit.")
+        if st.button("Run sensitivity test", disabled=blocked or abs(change / factor - prior) < 1e-9):
+            raw = config.model_dump()
+            target = raw if key in titles else raw["assumptions"]
+            target[key] = round(change) if key == "max_scale" else change / factor
+            alternate = Config.model_validate(raw)
+            stages = []
+            with st.spinner("Running the baseline and the alternative assumption…"):
+                for label, settings in (("Original assumption", config), ("Alternative assumption", alternate)):
+                    for row in comparisons(run_experiment(settings, SandboxPolicy())):
+                        stages.append({"Case": label, "Vision": VISIONS[row["minister"]][0],
+                                       "Run": row["repetition"], "GDP per person (k QAR)": row["gdp_per_capita"],
+                                       "Quality of life": row["wellbeing"], "Biodiversity": row["biodiversity"],
+                                       "Capital investment (QAR bn)": row["cumulative_capex"]})
+            st.session_state.sensitivity = (key, prior * factor, change, stages)
+        if saved := st.session_state.get("sensitivity"):
+            saved_key, baseline, alternative, stages = saved
+            if saved_key == key:
+                st.caption(f"Saved test · {baseline:g} vs {alternative:g}")
+                st.dataframe(stages, hide_index=True)
+                st.download_button("Download sensitivity results", csv_bytes(stages), "sensitivity.csv", "text/csv")
+
+
+def compare_view(result):
+    st.title("Compare Futures")
+    if not result:
+        st.write("Run an experiment first, or open the paired century example.")
+        if st.button("Open the paired century example"):
+            open_example()
+        return
+    st.write("See how different priorities changed the same country under the same external events.")
+    eligible = result["config"]["mode"] == "sandbox"
+    if eligible:
+        with st.expander("Run a new paired comparison", expanded=len(result["runs"]) == 1 and not st.session_state.get("comparison")):
+            st.selectbox("Starting vision", range(len(result["runs"])), format_func=lambda i: labels(result["runs"][i]),
+                         key="compare_anchor")
+            starting = selected_run_for_pair(result)
+            choices = [code for code in MINISTERS if code != starting]
+            default = choices.index("generalist") if "generalist" in choices else 0
+            other = st.selectbox("Compare against", choices, index=default, format_func=lambda code: VISIONS[code][0])
+            st.caption("Both policies are replayed in repetition 1 using the current engine and the original scenario settings.")
+            if st.button("Run the paired futures", type="primary"):
+                paired_run(result, other)
+    source = st.session_state.get("comparison", result)
+    repetitions = sorted({run["repetition"] for run in source["runs"]})
+    repetition = st.selectbox("Paired repetition", repetitions, key="compare_repetition")
+    allowed = [run for run in source["runs"] if run["repetition"] == repetition]
+    if len(allowed) < 2:
+        st.info("This experiment contains one vision. Run a paired comparison to explore two outcomes.")
+        return
+    choices = st.multiselect("Futures to show", range(len(allowed)), default=list(range(len(allowed))),
+                             format_func=lambda i: vision_name(allowed[i]), key=f"future_pair_{source['id']}_{repetition}")
+    runs = [allowed[i] for i in choices]
+    if not runs:
+        st.caption("Choose at least one future.")
+        return
+    if any(run["annual"][0] != runs[0]["annual"][0] or run["events"] != runs[0]["events"] for run in runs):
+        st.warning("The selected records do not share a baseline and event tape.")
+        return
+    start = runs[0]["annual"][0]
+    st.caption(f"Shared starting point · {start['population']:.2f}m residents · QAR {start['gdp']:,.1f} bn real GDP · {start['protected_area']:,.1f} km² protected")
+    metric = st.selectbox("Compare an outcome", COMPARABLE, format_func=lambda key: METRICS[key][0])
+    chart(runs, metric, "futures_line")
+    summaries = []
+    for run in runs:
+        last = run["annual"][-1]
+        most = portfolio(run).most_common(2)
+        summaries.append({"Vision": vision_name(run), "GDP per resident (k QAR)": round(last["gdp_per_capita"], 1),
+                          "Quality of life": round(last["wellbeing"], 1), "Biodiversity": round(last["biodiversity"], 1),
+                          "Resilience": round(last["resilience"], 1), "Electricity demand (TWh)": round(last["energy_use"], 1),
+                          "Water demand (million m³)": round(last["water_use"], 1),
+                          "Electricity shortfall years": shortfall_years(run, "energy_security"),
+                          "Water shortfall years": shortfall_years(run, "water_security"),
+                          "Future maintenance (QAR bn)": round(last["future_maintenance"], 1),
+                          "Principal investments": ", ".join(f"{CATALOGUE[code]['name']} ({n})" for code, n in most)})
+    st.dataframe(summaries, hide_index=True)
+    if len(runs) >= 2:
+        lead, peer = summaries[:2]
+        gap = lead["GDP per resident (k QAR)"] - peer["GDP per resident (k QAR)"]
+        wellbeing = lead["Quality of life"] - peer["Quality of life"]
+        st.write(f"Compared with {peer['Vision']}, {lead['Vision']} ended {gap:+.1f} thousand QAR per resident "
+                 f"and {wellbeing:+.1f} quality-of-life points apart. The project mixes and service shortfalls above "
+                 "show how each portfolio used the shared opportunities.")
+    with st.expander("Compare final land use"):
+        for start_at in range(0, len(runs), 2):
+            for cell, run in zip(st.columns(2), runs[start_at:start_at + 2]):
+                cell.image(png_map(source["geography"], run, run["annual"][-1]["year"]), caption=vision_name(run))
+        land = [{"Vision": vision_name(run), **{PALETTE[key][0]: round(area, 1)
+                  for key, area in run["annual"][-1]["land_area"].items()}} for run in runs]
+        st.dataframe(land, hide_index=True)
+    st.download_button("Download comparison data", csv_bytes(comparisons({**source, "runs": runs})),
+                       "qatar-comparison.csv", "text/csv")
+    sensitivity_view(source)
+
+
+def about():
+    st.title("About the Experiment")
+    st.write("Qatar 2126 explores how different priorities can change a country over time. It is an independent editorial and research simulation.")
+    st.markdown("**Public Sandbox** uses transparent mathematical rules to score projects. **AI Research Experiment** can use an explicitly configured language-model provider through the same feasibility checks. Public paid API access is off by default.")
+    st.info("Independent exploratory simulation. Results depend on experimental assumptions and carry no official endorsement.")
+    with st.expander("Model assumptions, sources and indicator definitions"):
+        methodology()
+        st.markdown((ROOT / "POLICY_FRAMEWORK.md").read_text())
+    with st.expander("Simulation audit"):
+        st.markdown((ROOT / "SIMULATION_AUDIT.md").read_text())
+
+
+st.html('<div class="futures-brand">THE LAND WE SHAPE / QATAR 2126</div>')
+st.segmented_control("Primary navigation", NAV, key="nav", required=True, label_visibility="collapsed")
+st.segmented_control("Experience mode", ("Explore the Future", "Research Lab"), key="experience", required=True)
 result = st.session_state.get("result")
-if result:
-    st.sidebar.caption(f"Experiment {result['id']} · {result['provider']['type']}")
-if page == PAGES[0]:
-    lab()
-elif page == PAGES[-1]:
-    methodology()
-elif not result:
-    st.info("Run an experiment or open the completed century run in Experiment Lab.")
+if st.session_state.nav == NAV[0]:
+    if st.session_state.get("retry_config") is not None:
+        if st.button("Retry last experiment"):
+            perform(st.session_state.retry_config, st.session_state.retry_maps)
+    if st.session_state.experience == "Research Lab":
+        lab()
+    else:
+        landing()
+elif st.session_state.nav == NAV[1]:
+    results(result)
+elif st.session_state.nav == NAV[2]:
+    compare_view(result)
 else:
-    dict(zip(PAGES[1:-1], (live, maps, dashboard, compare, archive, horizon)))[page](result)
+    about()

@@ -4,8 +4,8 @@ import json
 import os
 from pathlib import Path
 
-from qatar.config import Config, MINISTERS, ROOT
-from qatar.engine import run_experiment
+from qatar.config import Config, MINISTERS, ROOT, START
+from qatar.engine import MIN_LEAD, run_experiment
 from qatar.policy import AIPolicy, SandboxPolicy
 from qatar.results import save_outputs
 
@@ -46,7 +46,7 @@ def main():
             max_calls = args.max_ai_calls
             if max_calls is None:
                 max_calls = int(os.environ.get("QATAR_AI_MAX_CALLS", "12"))
-            calls = ((config.years - 1) // config.frequency + 1) * len(config.ministers) * config.repeats
+            calls = len(range(START + 1, START + config.years - MIN_LEAD + 1, config.frequency)) * len(config.ministers) * config.repeats
             if max_calls < calls:
                 raise ValueError(f"This run schedules {calls} API calls. Increase --max-ai-calls or reduce its scope.")
             policy = AIPolicy(args.provider, args.model, max_calls=max_calls)

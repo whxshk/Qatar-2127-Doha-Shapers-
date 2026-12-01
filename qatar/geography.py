@@ -47,7 +47,7 @@ def group_sites(land):
     return sites
 
 
-def footprint(land, occupancy, location, count, project, coordinate_index):
+def footprint(land, occupancy, location, count, project, coordinate_index, *, exposure=0., coastal_limit=1.):
     anchor = land.get(location)
     if anchor is None:
         return (), "Unknown site"
@@ -59,7 +59,7 @@ def footprint(land, occupancy, location, count, project, coordinate_index):
     def suitable(cell):
         return (cell and cell.id not in occupancy and cell.status == "scenario-screened"
                 and cell.municipality == anchor.municipality and cell.area >= .95
-                and cell.flood <= project["max_flood"]
+                and cell.flood + exposure <= min(project["max_flood"], coastal_limit)
                 and (not project["road"] or cell.access == "road corridor"))
 
     if not suitable(anchor):

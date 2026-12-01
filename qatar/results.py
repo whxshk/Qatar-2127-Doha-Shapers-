@@ -86,7 +86,7 @@ def decision_rows(run):
                        eventual_status="retired" if final >= asset["retires"] else "operational at horizon",
                        realized_capacity_factor=asset["yield"],
                        opening_effects=json.dumps({key: round(value * asset["yield"] * asset["scale"], 4)
-                                                   for key, value in project["effects"].items()}))
+                                                   for key, value in asset.get("effects", project["effects"]).items()}))
         yield row
 
 
@@ -229,7 +229,7 @@ def export_parts(result, include_maps=True):
     yield "state.json", model_json(result)
     yield "report.md", narrative(result).encode()
     root = Path(__file__).resolve().parents[1]
-    for name in ("METHODOLOGY.md", "DATA_LICENSES.md"):
+    for name in ("METHODOLOGY.md", "DATA_LICENSES.md", "POLICY_FRAMEWORK.md", "SIMULATION_AUDIT.md"):
         source = root / name
         if source.exists():
             yield name, source.read_bytes()
@@ -241,10 +241,10 @@ def export_parts(result, include_maps=True):
                 yield f"maps/{label}-{yearspec}.png", png_map(result["geography"], run, row["year"])
 
 
-def export_zip(result):
+def export_zip(result, include_maps=True):
     buffer = io.BytesIO()
     with ZipFile(buffer, "w", compression=ZIP_DEFLATED) as archive:
-        for path, content in export_parts(result):
+        for path, content in export_parts(result, include_maps=include_maps):
             archive.writestr(path, content)
     return buffer.getvalue()
 

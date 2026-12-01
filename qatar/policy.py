@@ -8,44 +8,33 @@ from urllib.request import Request, urlopen
 
 from pydantic import ValidationError
 
-from .config import Agenda, Decision, OBJECTIVES, START
+from .config import Agenda, Decision, START
 from .engine import CATALOGUE, RESEARCH
+from .evaluation import score
 from .geography import footprint
+from .objectives import KEYS
 
 MAX_PROPOSALS = 12
 
 
-def score(project, current, weights, concentration):
-    e = project["effects"]
-    water = e.get("water", 0) + e.get("recycling", 0)
-    power = e.get("energy", 0) + e.get("clean", 0)
-    environment = 1.05 * e.get("habitat", 0) + .36 * e.get("clean", 0) + .028 * e.get("recycling", 0)
-    economy = .68 * e.get("gdp", 0) + 17 * e.get("jobs", 0)
-    innovation = .85 * e.get("innovation", 0)
-    wellbeing = (.54 * e.get("equity", 0) + 8.0 * e.get("housing", 0) + 7 * e.get("health", 0)
-                 + 6.1 * e.get("education", 0) + 3.2 * e.get("transport", 0)
-                 + 4.5 * e.get("food", 0) + .19 * e.get("resilience", 0))
-    weighted = sum(x * y for x, y in zip((economy, environment, innovation, wellbeing), weights))
-    # Shared service and resilience incentives grow when coverage is tight.
-    service = max(0, 120 - current["energy_security"]) * .034 * (power - project["energy_load"])
-    service += max(0, 120 - current["water_security"]) * .0024 * (water - project["water_load"])
-    for key, coefficient in (("housing", 1.8), ("health", 1.5), ("education", 1.3), ("transport", .9)):
-        coverage = current[key] / current["population"]
-        service += max(0, 1.23 - coverage) * coefficient * e.get(key, 0)
-    return ((weighted + service) / ((project["capex"] + 3 * project["opex"]) ** .58)
-            / (1 + .22 * concentration) / (1 + .045 * project["duration"]))
-
-
-def candidate_site(world, project, count, offset):
-    groups = tuple(world.sites.values())
-    for i in range(len(groups)):
-        cells = groups[(i + offset) % len(groups)]
+def candidate_site(world, project, count, offset, event=None, regional=None):
+    a = world.config.assumptions
+    groups = tuple(world.sites)
+    if not groups:
+        return None
+    order = groups[offset % len(groups):] + groups[:offset % len(groups)]
+    if regional is not None and world.weights[-1] >= .045:
+        order = sorted(order, key=regional.__getitem__)
+    exposure = (event or {}).get("coastal_stress", 0.)
+    for region in order:
+        cells = world.sites[region]
         for cell in cells:
-            if cell.id in world.occupancy or cell.flood > project["max_flood"]:
+            if cell.id in world.occupancy or cell.flood + exposure > min(project["max_flood"], a.coastal_limit):
                 continue
             if project["road"] and cell.access != "road corridor":
                 continue
-            area, _ = footprint(world.land, world.occupancy, cell.id, count, project, world.coordinates)
+            area, _ = footprint(world.land, world.occupancy, cell.id, count, project, world.coordinates,
+                                exposure=exposure, coastal_limit=a.coastal_limit)
             if area:
                 return cell.id
     return None
@@ -59,20 +48,27 @@ class SandboxPolicy:
         if budget < .5:
             return
         commitments = Counter(a["project"] for a in world.assets if current["year"] < a["retires"])
-        ranked = sorted(CATALOGUE, key=lambda code: (-score(CATALOGUE[code], current, world.weights,
-                                                          commitments[code]), code))
+        a = world.config.assumptions
+        values = {code: score(code, project, current, world.weights, commitments[code], a)
+                  for code, project in CATALOGUE.items()}
+        ranked = sorted(values, key=lambda code: (-values[code], code))
+        regional = Counter(world.land[a["cells"][0]].municipality for a in world.assets
+                           if a["retires"] > current["year"])
         offset = current["year"] - START
         proposed = 0
         for rank, code in enumerate(ranked):
             project = CATALOGUE[code]
-            if score(project, current, world.weights, commitments[code]) <= 0:
+            if values[code] <= 0:
                 break
-            scale = min(3, max(1, int(budget / (project["capex"] * event["construction"] * 3))))
-            if project["capex"] * scale * event["construction"] > budget:
-                continue
-            if current["year"] + project["duration"] + scale > START + world.config.years:
-                continue
-            cell = candidate_site(world, project, project["cells"] * scale, offset + 3 * rank)
+            cost = project["capex"] * event["construction"] * a.land_cost
+            scale = min(a.max_scale, max(1, int(budget / (cost * (4 - 2 * a.risk_tolerance)))))
+            cell = None
+            while scale:
+                if cost * scale <= budget and current["year"] + project["duration"] + scale <= START + world.config.years:
+                    cell = candidate_site(world, project, project["cells"] * scale, offset + 3 * rank, event, regional)
+                    if cell:
+                        break
+                scale -= 1
             if not cell:
                 continue
             available_before = current["committed"]
@@ -124,7 +120,7 @@ class AIPolicy:
         # Research metadata can be newer than the observations it describes. Send only the
         # experiment baseline and simulated evidence to the model.
         brief = {
-            "minister": world.minister, "weights": dict(zip(OBJECTIVES, world.weights)),
+            "minister": world.minister, "weights": dict(zip(KEYS, world.weights)),
             "baseline": world.history[0], "research": [entry for entry in RESEARCH
                                                        if entry["kind"] != "synthetic assumptions and future conditions"],
             "current": current, "observed_event": event, "development_budget_qar_bn": budget,
@@ -137,7 +133,7 @@ class AIPolicy:
             "catalogue": CATALOGUE, "horizon": START + world.config.years, "eligible_example_sites": {},
         }
         for index, (code, project) in enumerate(CATALOGUE.items()):
-            site = candidate_site(world, project, project["cells"], index + current["year"])
+            site = candidate_site(world, project, project["cells"], index + current["year"], event)
             if site:
                 cell = world.land[site]
                 brief["eligible_example_sites"][code] = dict(cell=site, municipality=cell.municipality,

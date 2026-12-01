@@ -1,14 +1,17 @@
 """Validated experiment and policy inputs."""
 from math import isclose
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+from .assumptions import Assumptions
+from .objectives import FAMILIES, KEYS, lift_weights, normalise
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "data"
 START = 2026
-OBJECTIVES = ("economy", "environment", "innovation", "wellbeing")
+OBJECTIVES = FAMILIES
 MINISTERS = ("economist", "environmentalist", "technologist", "humanist", "generalist", "custom")
 
 
@@ -25,6 +28,19 @@ class Config(BaseModel):
     frequency: Literal[1, 5, 10] = 1
     repeats: int = Field(1, ge=1, le=20)
     custom_weights: tuple[float, float, float, float] = (.25, .25, .25, .25)
+
+    policy_weights: tuple[Annotated[float, Field(ge=0, le=100)], ...] | None = None
+    assumptions: Assumptions = Field(default_factory=Assumptions)
+    minister_name: str = Field("Custom", min_length=1, max_length=40)
+
+    @field_validator("policy_weights")
+    @classmethod
+    def validate_policy(cls, values):
+        if values is None:
+            return None
+        if len(values) != len(KEYS):
+            raise ValueError("Provide one weight for each of the 20 priorities.")
+        return normalise(values)
 
     @field_validator("ministers")
     @classmethod
@@ -50,6 +66,14 @@ def weights_for(minister, config):
     if minister == "generalist":
         return (.25,) * 4
     return tuple(.55 if index == MINISTERS.index(minister) else .15 for index in range(4))
+
+
+def policy_weights_for(minister, config):
+    if minister == "generalist":
+        return (1 / len(KEYS),) * len(KEYS)
+    if minister == "custom" and config.policy_weights is not None:
+        return config.policy_weights
+    return lift_weights(weights_for(minister, config))
 
 
 class Decision(BaseModel):

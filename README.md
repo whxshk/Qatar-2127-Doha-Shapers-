@@ -4,6 +4,15 @@
 
 Qatar 2126 is an independent exploratory thought experiment. It does not represent an official government forecast or an endorsed national development plan. Four policy profiles begin with identical geography and national conditions and experience the same scenario within each repetition. The Python engine runs annual fiscal, resource, spatial and social feedbacks. Streamlit provides the experiment controls, saved-year maps, national indicators, comparison, decision archive and export.
 
+## Explore the app
+
+- **Explore the Future** is the default. Pick one of six visions, choose 25, 50 or 100 years, select a global scenario and see your results immediately.
+- **Research Lab** exposes 20 policy weights and scenario settings in collapsible groups. Save custom profiles in the session, or export settings JSON for later use. Import legacy or current JSON here.
+- **Explore Results** lets you inspect the baseline and final scorecard, step through actual simulated milestones, compare maps, review project decisions and download the selected experiment.
+- **Compare Futures** runs paired policies and one-at-a-time sensitivity tests. It retains the shared baseline, crisis events and seed.
+
+The city hero is [illustrative ImageGen artwork](assets/README.md). Maps, charts, investment records and narrative outcomes use the simulation.
+
 ## Run locally
 
 Run from the repository root with Python 3.12 or 3.14.
@@ -27,7 +36,7 @@ python main.py --config examples/moderate-century.json
 python -m scripts.sensitivity
 ```
 
-See `python main.py --help` for all controls. Output directories are named for experiment IDs. Each includes annual and comparative CSV, a decision archive, maps and prompts, provenance, a narrative report, and gzip-compressed complete JSON. Inspect the full state with `gzip -dc outputs/<id>/state.json.gz`. The public Streamlit mode requires no API key. Use **Open Completed Century Run** to inspect the bundled genuine result.
+See `python main.py --help` for all controls. Output directories are named for experiment IDs. Each includes annual and comparative CSV, a decision archive, maps and prompts, provenance, a narrative report, and gzip-compressed complete JSON. Inspect the full state with `gzip -dc outputs/<id>/state.json.gz`. The public Streamlit mode requires no API key. Use **Explore a completed century run** to inspect the bundled genuine result.
 
 ## Live model experiment
 
@@ -65,6 +74,6 @@ The app caches only the immutable example and grid. Visitors' working results an
 
 To refresh the geographic data, run `python scripts/prepare_data.py --cache .cache/geography`. Use `--offline` when all input files already exist. The OpenStreetMap source is a rolling snapshot and future downloads may change results. Published experiments use the checked-in grid and record its hash. To edit the project catalogue, update and run `python scripts/build_catalogue.py`.
 
-For interpreting an experiment, see [methodology](METHODOLOGY.md), [sources](data/provenance.json), and [data licensing](DATA_LICENSES.md).
+For interpreting an experiment, see [methodology](METHODOLOGY.md), [policy weights and supported assumptions](POLICY_FRAMEWORK.md), [the simulation audit](SIMULATION_AUDIT.md), [sources](data/provenance.json), and [data licensing](DATA_LICENSES.md).
 
-The saved [century comparison report](outputs/c056f3bc3b06ef85/report.md), [sensitivity results](outputs/sensitivity/report.md), and [verification record](outputs/verification.md) describe the runs packaged with this checkout.
+The [revision 2.0 century report](outputs/4a42dc2ec7b3d09a/report.md) and [controlled sensitivity results](outputs/redesign-audit/report.md) accompany the redesigned app. The [original 1.1 century archive](outputs/c056f3bc3b06ef85/report.md) and [verification record](outputs/verification.md) remain available.

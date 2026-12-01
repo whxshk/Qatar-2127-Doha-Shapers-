@@ -1,7 +1,7 @@
 [theme]
 base = "light"
-primaryColor = "#893651"
-backgroundColor = "#f8f4ec"
+primaryColor = "#8A304F"
+backgroundColor = "#F7F3EA"
 secondaryBackgroundColor = "#efe5d5"
 textColor = "#262b3d"
 font = "sans serif"
@@ -11,3 +11,6 @@ headless = true
 
 [browser]
 gatherUsageStats = false
+
+[client]
+toolbarMode = "minimal"

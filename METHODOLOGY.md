@@ -66,3 +66,7 @@ Macro behavior, welfare, biodiversity and climate are stylized. Demand can excee
 ## Reproduce
 
 Run `python main.py --config examples/moderate-century.json --mode sandbox`. Use `python -m scripts.sensitivity` for paired alternate assumptions. Pin the Python environment and retain the configuration and input fingerprints when comparing runs. See README.md for installation and deployment.
+
+## Revision 2.0
+
+The national-flow equations above describe the original baseline and the default values carried forward. The current [policy framework](POLICY_FRAMEWORK.md) documents the 20-priority ranking, editable terms, added proxies and which parts of the model they change. The [simulation audit](SIMULATION_AUDIT.md) distinguishes original archived results from current experiments and explains the final-year commissioning rule. The legacy 1.1 archive retains its historical four-weight results.

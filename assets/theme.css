@@ -1,0 +1,55 @@
+<style>
+:root{--ink:#24263a;--ivory:#f7f3ea;--sand:#e4d5bf;--berry:#8a304f;}
+.futures-hero{position:relative;isolation:isolate;overflow:hidden;border-radius:22px;background:#25263a;color:#fff8ea;
+padding:clamp(1.35rem,4vw,3.4rem);min-height:260px;display:grid;align-content:center;box-shadow:0 16px 35px #2e213424}
+.futures-hero img,.futures-veil{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:68% 54%;z-index:-2}
+.futures-veil{z-index:-1;background:linear-gradient(95deg,#222436 4%,#282538e8 31%,#302b4166 70%,#48263d20)}
+.futures-hero .edition{font-weight:750;letter-spacing:.18em;font-size:.78rem;color:#f5c4a5;margin-bottom:.35rem}
+.futures-hero h1{font-family:Georgia,'Times New Roman',serif;color:#fff8ed;font-weight:500;font-size:clamp(2.5rem,5.8vw,5rem);line-height:1.02;letter-spacing:-.045em;margin:0;padding:0}
+.futures-hero p{margin:.85rem 0 0;color:#fff1de;font-size:clamp(.95rem,1.7vw,1.19rem);max-width:35rem}
+.futures-brand{font-weight:800;letter-spacing:.15em;font-size:.76rem;color:#762640;padding:.35rem 0 .1rem}
+.score-grid{display:grid;gap:.7rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,12.5rem),1fr))}
+.score-card{background:#fffbf4;border:1px solid #e7daca;border-top:3px solid var(--accent);border-radius:14px;padding:.9rem}
+.score-card b{font-size:.96rem;color:#272a3b}
+.score-value{color:var(--accent);font-family:Georgia,serif;font-size:1.95rem;line-height:1.15;margin:.28rem 0}
+.score-card small{display:block;line-height:1.35;color:#514957}
+.score-card meter{width:100%;height:.55rem;accent-color:var(--accent);margin-top:.35rem}
+.chapter{border-left:3px solid #8a304f;padding:.7rem .9rem;margin:.45rem 0;background:#fffaf2;border-radius:0 10px 10px 0}
+.chapter b{color:#762640}
+.year-pair{display:flex;gap:.65rem;align-items:baseline;background:#f0e4d4;border-radius:10px;padding:.5rem .85rem;width:max-content;max-width:100%}
+.year-pair strong{color:#842d4d;font-family:Georgia,serif;font-size:1.5rem}
+.map-legend{display:flex;gap:.35rem 1rem;flex-wrap:wrap;font-size:.86rem;margin:.55rem 0}
+.map-legend span{display:inline-flex;align-items:center;gap:.35rem;}
+.map-legend i{border:1px solid #504752;width:.8rem;height:.8rem;border-radius:2px}
+@media(max-width:640px){
+.futures-hero{min-height:205px;border-radius:15px}
+.futures-veil{background:linear-gradient(92deg,#222436f2,#282538b0)}
+.score-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.score-card{padding:.6rem}
+}
+@media(max-width:350px){.score-grid{grid-template-columns:1fr}}
+</style>
+<style>
+.st-key-simple_vision [role="radiogroup"]{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.65rem;align-items:stretch}
+.st-key-simple_vision [role="radiogroup"] label{padding:.75rem .85rem;background:#fffbf4;border:1px solid #e0cfb8;
+border-top:3px solid #b27976;border-radius:12px;margin:0;gap:.55rem;align-items:flex-start;min-height:6rem;width:100%;height:100%;cursor:pointer}
+.st-key-simple_vision [role="radiogroup"] label:hover{background:#fbefe8}
+.st-key-simple_vision [role="radiogroup"] label:has(input:checked){background:#f4e4e9;border-color:#8a304f}
+.st-key-simple_vision [role="radiogroup"] > div:nth-child(2) label{border-top-color:#547e67}
+.st-key-simple_vision [role="radiogroup"] > div:nth-child(3) label{border-top-color:#7562a4}
+.st-key-simple_vision [role="radiogroup"] > div:nth-child(4) label{border-top-color:#647f96}
+.st-key-simple_vision [role="radiogroup"] > div:nth-child(5) label{border-top-color:#8a304f}
+.st-key-simple_vision [role="radiogroup"] > div:nth-child(6) label{border-top-color:#68706a}
+.st-key-simple_vision label strong{color:#2a273b}
+.st-key-simple_vision label p{font-size:.875rem;line-height:1.36;margin-bottom:0}
+@media(max-width:680px){.st-key-simple_vision [role="radiogroup"]{grid-template-columns:repeat(2,minmax(0,1fr))}
+.st-key-simple_vision [role="radiogroup"] label{min-height:0;padding:.55rem .45rem}
+.st-key-simple_vision label p{font-size:.78rem}}
+</style>
+<style>
+[data-testid="stMainBlockContainer"]{padding-top:3.3rem}
+.futures-hero.is-running{min-height:168px;padding-block:1.45rem}
+.futures-hero.is-running h1{font-size:clamp(2rem,4.4vw,3.4rem)}
+@media(max-width:640px){[data-testid="stMainBlockContainer"]{padding-top:2.9rem}
+.futures-hero.is-running{min-height:134px;padding-block:1rem}}
+</style>
