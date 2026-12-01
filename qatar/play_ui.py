@@ -9,6 +9,7 @@ import streamlit as st
 
 from .cities import COUNTRYSIDE, assign_cells, city_centers, city_grid_positions, city_snapshot
 from .config import ROOT, START
+from .engine import CATALOGUE
 from .results import PALETTE
 from .ui_components import land_use_figure
 
@@ -64,10 +65,38 @@ def city_pins(places, values, active):
     )
 
 
-def land_legend(show_cities):
+def project_pins(geography, regions, run, year):
+    cells = {cell["id"]: cell for cell in geography}
+    x, y, hover, colors, shapes, sizes = [], [], [], [], [], []
+    for asset in run["assets"]:
+        if not asset["start"] <= year < asset["retires"]:
+            continue
+        site = asset["cells"][0]
+        cell, project = cells[site], CATALOGUE[asset["project"]]
+        building = year < asset["opens"]
+        label, color = PALETTE[project["use"]]
+        status = f"Under construction · opens {asset['opens']}" if building else f"Operating · opened {asset['opens']}"
+        x.append(cell["x"])
+        y.append(cell["y"])
+        hover.append((regions[site], escape(asset["title"]), label, status))
+        colors.append(color)
+        shapes.append("square" if building else "circle")
+        sizes.append(12 if year in (asset["start"], asset["opens"]) else 8)
+    return go.Scatter(
+        x=x, y=y, mode="markers", name="Simulated projects", customdata=hover,
+        marker=dict(symbol=shapes, size=sizes, color=colors, opacity=.94, line=dict(width=1.3, color="#fffaf0")),
+        hovertemplate="<b>%{customdata[1]}</b><br>%{customdata[2]} · %{customdata[0]}"
+                      "<br>%{customdata[3]}<extra></extra>",
+        showlegend=False,
+    )
+
+
+def land_legend(show_cities, show_projects):
     items = [(label, colour, "land") for label, colour in PALETTE.values()]
     if show_cities:
         items.append(("City center", INK, "city"))
+    if show_projects:
+        items.extend((("Open project", INK, "project"), ("Building site", INK, "site")))
     key = "".join(f'<span><i class="{shape}" style="background:{colour}"></i>{escape(label)}</span>'
                   for label, colour, shape in items)
     st.html(f'<div class="land-legend" aria-label="Land-use map legend">{key}</div>')
@@ -81,12 +110,13 @@ def city_regions(geography):
 def choose_city_from_map():
     selection = st.session_state.get("city_map")
     points = selection.selection.points if selection else []
-    if points and (location := points[-1].get("customdata")):
-        st.session_state.city_pick = location[0]
+    if points and isinstance(location := points[-1].get("customdata"), (list, tuple)):
+        if location and location[0] in {COUNTRYSIDE, *(place["name"] for place in city_centers())}:
+            st.session_state.city_pick = location[0]
 
 
 def city_view(result, run):
-    section("cities", "Explore Qatar", "Move the year slider to see how the land changed. Pick a city to see what opened nearby.")
+    section("cities", "Explore Qatar", "Drag the year slider to see projects open, go under construction, or retire. Select a pin to explore its area.")
     geo = result["geography"]
     places = city_centers()
     regions = city_regions(geo)
@@ -100,15 +130,25 @@ def city_view(result, run):
     left, right = st.columns([1.16, 1], gap="medium")
     with left:
         with st.container(key="land_map_panel"):
-            show_cities = st.toggle("Show city pins", value=True, key="show_city_pins")
+            city_filter, project_filter = st.columns(2)
+            show_cities = city_filter.toggle("Show city pins", value=True, key="show_city_pins")
+            show_projects = project_filter.toggle("Highlight projects", value=True, key="show_project_pins")
             fig = land_use_figure(geo, run, year)
             if show_cities:
                 fig.add_trace(city_pins(places, current, st.session_state.city_pick))
+            if show_projects:
+                fig.add_trace(project_pins(geo, regions, run, year))
             st.plotly_chart(fig, key="city_map", on_select=choose_city_from_map, selection_mode="points",
                             config={"displayModeBar": False, "scrollZoom": False})
-            land_legend(show_cities)
-        st.caption(f"{sum(len(v['projects']) for v in current.values())} new projects operating across Qatar in {year}. "
-                   f"{len(current[COUNTRYSIDE]['projects'])} sit outside the areas around the mapped cities.")
+            land_legend(show_cities, show_projects)
+        operating = sum(len(area["projects"]) for area in current.values())
+        building = sum(len(area["building"]) for area in current.values())
+        st.caption(f"{year} across Qatar · {operating} simulated projects open · {building} under construction")
+        changes = [
+            f"{count} {label}" for field, label in (("opens", "opened"), ("start", "started construction"), ("retires", "retired"))
+            if (count := sum(asset[field] == year for asset in run["assets"]))
+        ]
+        st.caption("This year · " + " · ".join(changes) if changes else "No project openings, construction starts or retirements this year.")
     with right:
         names = [place["name"] for place in places] + [COUNTRYSIDE]
         city = st.selectbox("Choose a city area", names, key="city_pick")
@@ -185,16 +225,38 @@ def national_charts(run):
     if calibrated and view in ("Water & electricity", "Summer electricity peak"):
         st.caption("Electricity coverage uses the tighter of annual energy and summer peak supply. "
                    "Potable water coverage excludes reclaimed water.")
-    accepted = Counter(row["year"] for row in run["decisions"] if row["status"] == "approved")
-    rejected = Counter(row["year"] for row in run["decisions"] if row["status"] == "rejected")
+    project_activity(run)
+
+
+def project_activity(run):
+    st.subheader("What got built")
+    end = run["annual"][-1]["year"]
+    interval = 5 if end - START > 30 else 1
+    starts = range(START + 1, end + 1, interval)
+    periods = [str(year) if interval == 1 else f"{year}–{min(year + interval - 1, end)}" for year in starts]
+    construction = Counter(asset["start"] for asset in run["assets"])
     opened = Counter(asset["opens"] for asset in run["assets"])
-    years = [row["year"] for row in annual[1:]]
-    proposals = go.Figure()
-    for counts, label, color in ((accepted, "Approved", TEAL), (rejected, "Rejected", "#d99164")):
-        proposals.add_bar(x=years, y=[counts[year] for year in years], name=label, marker_color=color)
-    proposals.add_scatter(x=years, y=[opened[year] for year in years], name="Opened", mode="lines",
-                          line=dict(color=BERRY, width=2), connectgaps=False)
-    proposals.update_layout(barmode="stack", hovermode="x unified")
-    st.markdown("**Projects proposed and opened**")
-    st.plotly_chart(frame(proposals, height=260, y="Projects per year"), key="project_activity",
-                    config={"displayModeBar": False})
+    fig = go.Figure()
+    for counts, label, color in ((construction, "Started construction", "#a3613d"), (opened, "Opened", TEAL)):
+        totals = [sum(counts[y] for y in range(year, min(year + interval, end + 1))) for year in starts]
+        fig.add_bar(x=periods, y=totals, name=label, marker_color=color,
+                    hovertemplate="%{y} %{fullData.name}<extra></extra>")
+    fig.update_layout(barmode="group", hovermode="x unified")
+    fig.update_xaxes(type="category", nticks=10)
+    fig.update_yaxes(rangemode="tozero", tickformat="d")
+    st.plotly_chart(frame(fig, height=280, y="Projects"), key="project_activity", config={"displayModeBar": False})
+    st.caption(f"{sum(opened.values()):,} projects opened by {end}. A project can start in one period and open in another.")
+
+    reasons = Counter(row["reason"] for row in run["decisions"] if row["status"] == "rejected")
+    screened = Counter()
+    for row in run["annual"]:
+        screened.update(row.get("screened", {}))
+    if reasons or screened:
+        with st.expander("Why some projects didn’t go ahead"):
+            for counts, heading in ((screened, "Screened out during planning"), (reasons, "Rejected after submission")):
+                if counts:
+                    st.markdown(f"**{heading}**")
+                    for reason, count in counts.most_common(4):
+                        st.write(f"{count:,} · {reason}")
+            if screened:
+                st.caption("The totals count planning checks over the whole run. A project type can be checked again in later years.")

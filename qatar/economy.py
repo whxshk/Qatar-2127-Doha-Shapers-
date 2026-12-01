@@ -69,7 +69,7 @@ def national(previous, event, base, effects, config, protected, initial_protecte
                      + (previous["wellbeing"] - 72) * .00015
                      - max(0, 1 - previous["housing"] / (population * a.housing_demand)) * .045)
         population *= 1 + clip(.004 + migration, -.04, .045)
-    calibrated = config.utility_model == "calibrated"
+    calibrated = config.utility_model != "legacy"
     k = calibration() if calibrated else None
     electric_base, water_base = demand_levels(population, step, event["heat"], a,
                                               k["energy_per_resident"] if k else ELECTRICITY_MWH_PER_RESIDENT,

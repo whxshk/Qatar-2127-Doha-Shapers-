@@ -21,7 +21,7 @@ class Config(BaseModel):
     ministers: tuple[str, ...] = MINISTERS[:4]
     seed: int = Field(42, ge=0, le=2**32 - 1)
     mode: Literal["sandbox", "ai"] = "sandbox"
-    utility_model: Literal["calibrated", "legacy"] = "calibrated"
+    utility_model: Literal["adaptive", "calibrated", "legacy"] = "adaptive"
     scenario: Literal["optimistic", "moderate", "adverse"] = "moderate"
     budget: float = Field(28, ge=0, le=120)  # constant 2026 QAR billion
     population_growth: float = Field(.009, ge=-.02, le=.035)

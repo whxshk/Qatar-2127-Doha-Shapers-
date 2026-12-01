@@ -74,3 +74,9 @@ The national-flow equations above describe the original baseline and the default
 ## Utility model 2.1
 
 The [utility calibration and benchmark](UTILITY_CALIBRATION.md) supersede the older utility flow assumptions above for new runs. They document historical accuracy checks, the annual-versus-peak electricity distinction, the potable-versus-reclaimed water distinction, and the capacity proxies still in use. Version 2.0 links continue to replay against their original equations.
+
+## Project planning in 2.2
+
+The public policy checks feasibility before submitting a project, tries smaller scales, and can delay construction so that already committed utility projects open in time. The engine tests utility headroom for up to six operating years at commissioning. After that, continuing service depends on later investment and the projected retirement of existing assets.
+
+A capacity project may proceed during a shortage if it reduces the sum of relative annual power, peak power and potable-water shortfalls. During this check its added load on any one service is capped at 1% of projected demand. This is a scenario rule for breaking power–water deadlocks. Budget, land, clean electricity and other approval rules still apply. Planning screens and submitted rejections are recorded separately. Existing 2.0 and 2.1 links keep their original behavior.

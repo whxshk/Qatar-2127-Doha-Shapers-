@@ -31,6 +31,8 @@ def test_public_journey_and_paired_comparison():
     by_label(app.selectbox, "What do you want to track?").select("Water & electricity").run()
     by_label(app.selectbox, "What do you want to track?").select("Summer electricity peak").run()
     by_label(app.toggle, "Show city pins").set_value(False).run()
+    by_label(app.toggle, "Highlight projects").set_value(False).run()
+    assert any(heading.value == "What got built" for heading in app.subheader)
     assert by_label(app.selectbox, "Choose a city area").value == "Lusail"
     assert not app.exception
     by_label(app.button, "Prepare full experiment archive").click().run()

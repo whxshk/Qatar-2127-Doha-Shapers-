@@ -104,4 +104,6 @@
 .land-legend span{display:inline-flex;align-items:center;gap:.34rem}
 .land-legend i{display:block;width:.75rem;height:.75rem;border:1px solid #67615c;border-radius:2px;flex:none}
 .land-legend i.city{width:.58rem;height:.58rem;transform:rotate(45deg);border-radius:1px;margin-inline:.08rem}
+.land-legend i.project,.land-legend i.site{border:1.4px solid #fffaf0;outline:1px solid #67615c}
+.land-legend i.project{border-radius:50%}
 </style>

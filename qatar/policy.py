@@ -9,7 +9,7 @@ from urllib.request import Request, urlopen
 from pydantic import ValidationError
 
 from .config import Agenda, Decision, START
-from .engine import CATALOGUE, RESEARCH
+from .engine import CATALOGUE, RESEARCH, UTILITY_BLOCKS
 from .evaluation import score
 from .geography import footprint
 from .objectives import KEYS
@@ -40,6 +40,40 @@ def candidate_site(world, project, count, offset, event=None, regional=None):
     return None
 
 
+def feasible_proposal(world, code, scale, current, event, budget, offset, regional, rationale):
+    """Try smaller sites, then allow an opening to follow already committed utilities."""
+    project = CATALOGUE[code]
+    year = current["year"]
+    options = []
+    reason = None
+    for size in range(scale, 0, -1):
+        cell = candidate_site(world, project, project["cells"] * size, offset, event, regional)
+        if not cell:
+            continue
+        decision = Decision(project=code, cell=cell, scale=size, rationale=rationale)
+        _, reason = world.plan(decision, current, event, budget)
+        if not reason:
+            return decision
+        if reason in UTILITY_BLOCKS:
+            options.append(decision)
+
+    for decision in options:
+        opening = year + project["duration"] + decision.scale
+        delays = sorted({asset["opens"] - opening for asset in world.assets
+                         if 0 < asset["opens"] - opening <= 10
+                         and any(asset["effects"].get(key, 0) > 0 for key in ("energy", "clean", "water"))})
+        for delay in delays:
+            staged = decision.model_copy(update={
+                "start_in": delay,
+                "rationale": f"{rationale} Construction is timed so committed utility capacity opens first or alongside it.",
+            })
+            _, deferred_reason = world.plan(staged, current, event, budget)
+            if not deferred_reason:
+                return staged
+    world.screened[reason or "No eligible site found"] += 1
+    return None
+
+
 class SandboxPolicy:
     def metadata(self):
         return {"type": "weighted rule-based policy"}
@@ -62,21 +96,33 @@ class SandboxPolicy:
                 break
             cost = project["capex"] * event["construction"] * a.land_cost
             scale = min(a.max_scale, max(1, int(budget / (cost * (4 - 2 * a.risk_tolerance)))))
-            cell = None
-            while scale:
-                if cost * scale <= budget and current["year"] + project["duration"] + scale <= START + world.config.years:
-                    cell = candidate_site(world, project, project["cells"] * scale, offset + 3 * rank, event, regional)
-                    if cell:
-                        break
-                scale -= 1
-            if not cell:
-                continue
+            rationale = (f"Rank {rank + 1} under the weighted policy. "
+                         f"Existing and planned assets of this type: {commitments[code]}. "
+                         f"Current electricity and water coverage: {current['energy_security']:.0f}% "
+                         f"and {current['water_security']:.0f}%.")
+            if world.adaptive:
+                while scale and (cost * scale > budget or
+                                 current["year"] + project["duration"] + scale > START + world.config.years):
+                    scale -= 1
+                if not scale:
+                    continue
+                decision = feasible_proposal(world, code, scale, current, event, budget,
+                                             offset + 3 * rank, regional, rationale)
+                if decision is None:
+                    continue
+            else:
+                cell = None
+                while scale:
+                    if cost * scale <= budget and current["year"] + project["duration"] + scale <= START + world.config.years:
+                        cell = candidate_site(world, project, project["cells"] * scale, offset + 3 * rank, event, regional)
+                        if cell:
+                            break
+                    scale -= 1
+                if not cell:
+                    continue
+                decision = Decision(project=code, cell=cell, scale=scale, rationale=rationale)
             available_before = current["committed"]
-            yield Decision(project=code, cell=cell, scale=scale,
-                           rationale=(f"Rank {rank + 1} under the weighted policy. "
-                                      f"Existing and planned assets of this type: {commitments[code]}. "
-                                      f"Current electricity and water coverage: {current['energy_security']:.0f}% "
-                                      f"and {current['water_security']:.0f}%."))
+            yield decision
             budget -= current["committed"] - available_before
             proposed += 1
             if budget < .55 or proposed == MAX_PROPOSALS:

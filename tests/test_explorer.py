@@ -7,7 +7,7 @@ import pytest
 from qatar.cities import COUNTRYSIDE, assign_cells, city_centers, city_grid_positions, city_snapshot
 from qatar.config import Config, START
 from qatar.engine import MODEL_REVISION, run_experiment
-from qatar.play_ui import city_pins
+from qatar.play_ui import city_pins, project_pins
 from qatar.policy import SandboxPolicy
 from qatar.results import PALETTE
 from qatar.ui_components import land_use_figure
@@ -62,6 +62,21 @@ def test_city_pin_names_stay_in_the_hover_details(example):
     assert pins.mode == "markers"
     assert pins.text is None
     assert {item[0] for item in pins.customdata} == {place["name"] for place in places}
+
+
+def test_project_markers_follow_their_construction_and_opening_years(example):
+    geo, run = example["geography"], example["runs"][0]
+    regions = assign_cells(geo, city_centers())
+    asset = run["assets"][0]
+    single = {"assets": [asset]}
+    assert not project_pins(geo, regions, single, asset["start"] - 1).x
+    building = project_pins(geo, regions, single, asset["start"])
+    opened = project_pins(geo, regions, single, asset["opens"])
+    assert building.marker.symbol == ("square",)
+    assert opened.marker.symbol == ("circle",)
+    assert opened.x == building.x and opened.y == building.y
+    assert opened.customdata[0][3] == f"Operating · opened {asset['opens']}"
+    assert not project_pins(geo, regions, single, asset["retires"]).x
 
 
 def test_custom_share_link_recreates_selected_repetition(example):

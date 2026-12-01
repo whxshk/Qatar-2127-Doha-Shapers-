@@ -96,6 +96,8 @@ def flatten_rows(result):
         for annual in run["annual"]:
             row = dict(minister=run["minister"], repetition=run["repetition"], **annual)
             land = row.pop("land_area")
+            if "screened" in row:
+                row["screened"] = json.dumps(row["screened"], sort_keys=True)
             row.update({f"land_{use}_km2": area for use, area in land.items()})
             yield row
 

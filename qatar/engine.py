@@ -16,15 +16,32 @@ from .utilities import demand_efficiency, firm_supply, peak_demand, project_firm
 CATALOGUE = json.loads((DATA / "catalogue.json").read_text())
 BASE = json.loads((DATA / "baseline.json").read_text())
 RESEARCH = json.loads((DATA / "provenance.json").read_text())
-MODEL_REVISION = "2.1"
+MODEL_REVISION = "2.2"
 LEGACY_REVISION = "2.0"
+UTILITY_MODELS = {MODEL_REVISION: "adaptive", "2.1": "calibrated", LEGACY_REVISION: "legacy"}
 MIN_LEAD = min(project["duration"] + 1 for project in CATALOGUE.values())
+SERVICE_FORECAST_YEARS = 6
+RECOVERY_LOAD_LIMIT = .01
+UTILITY_BLOCKS = {
+    "Projected summer peak electricity headroom is insufficient",
+    "Projected annual electricity headroom is insufficient",
+    "Projected water headroom is insufficient",
+}
+
+
+def supports_utility_recovery(margins, loads, impacts):
+    """Allow small cross-utility loads only when the total relative shortage falls."""
+    changes = [impact / max(1e-9, load) for impact, load in zip(impacts, loads)]
+    before = sum(max(0., -margin) / max(1e-9, load) for margin, load in zip(margins, loads))
+    after = sum(max(0., -margin - impact) / max(1e-9, load)
+                for margin, load, impact in zip(margins, loads, impacts))
+    return min(changes) >= -RECOVERY_LOAD_LIMIT and after < before - 1e-9
 
 
 def replay_settings(settings, revision):
     """Restore the utility equations recorded in a versioned experiment."""
-    if revision == LEGACY_REVISION:
-        return {**settings, "utility_model": "legacy"}
+    if revision in UTILITY_MODELS:
+        return {**settings, "utility_model": UTILITY_MODELS[revision]}
     return settings
 
 
@@ -32,7 +49,9 @@ class World:
     def __init__(self, land, config, minister, repetition):
         self.land = land
         self.config = config
-        self.calibrated = config.utility_model == "calibrated"
+        self.calibrated = config.utility_model != "legacy"
+        self.adaptive = config.utility_model == "adaptive"
+        self.screened = Counter()
         self.minister = minister
         self.repetition = repetition
         self.weights = policy_weights_for(minister, config)
@@ -131,34 +150,51 @@ class World:
         if current["clean_share"] / 100 < a.clean_floor and delta_energy < 0:
             return None, "Clean electricity share is below the threshold for additional firm demand"
         observed = self.projected_effects(current["year"])
-        for year in range(start + duration, start + duration + lifespan):
+        opens = start + duration
+        service_years = min(SERVICE_FORECAST_YEARS, lifespan) if self.adaptive else lifespan
+        service_recovery = False
+        for year in range(opens, opens + service_years):
             # Maintain minimum service at observed demand and forecast committed supply/loads.
             # Only provisioning that improves a scarce resource may proceed in a shortfall.
             active = self.projected_effects(year)
             _, supply, _, water_supply = utility_supply(BASE, event, active, a, calibrated=self.calibrated)
-            forecast_years = min(6, year - current["year"])
+            forecast_years = min(SERVICE_FORECAST_YEARS, year - current["year"])
             growth = (1 + max(0., self.config.population_growth + a.migration)) ** forecast_years
             if self.calibrated:
                 step = current["year"] - START
                 growth *= demand_efficiency(step + forecast_years) / demand_efficiency(step)
             projected_demand = active["energy_load"] + (current["energy_use"] - observed["energy_load"]) * growth
             power = supply - projected_demand
-            water = water_supply - active["water_load"] - (current["water_use"] - observed["water_load"]) * growth
+            base_water_demand = (current["water_use"] - observed["water_load"]) * growth
+            water = water_supply - active["water_load"] - base_water_demand
+            block = ""
             if self.calibrated and delta_firm < 0:
                 peak_margin = firm_supply(BASE, a, active) - peak_demand(projected_demand, event["heat"])
                 if peak_margin + delta_firm * decision.scale < 0:
-                    return None, "Projected summer peak electricity headroom is insufficient"
-            if delta_energy < 0 and power + delta_energy * decision.scale < 0:
-                return None, ("Projected annual electricity headroom is insufficient" if self.calibrated
-                              else "Projected firm electricity headroom is insufficient")
-            if delta_water < 0 and water + delta_water * decision.scale < 0:
-                return None, "Projected water headroom is insufficient"
+                    block = "Projected summer peak electricity headroom is insufficient"
+            if not block and delta_energy < 0 and power + delta_energy * decision.scale < 0:
+                block = ("Projected annual electricity headroom is insufficient" if self.calibrated
+                         else "Projected firm electricity headroom is insufficient")
+            if not block and delta_water < 0 and water + delta_water * decision.scale < 0:
+                block = "Projected water headroom is insufficient"
+            if block:
+                if not self.adaptive:
+                    return None, block
+                peak = peak_demand(projected_demand, event["heat"])
+                peak_margin = firm_supply(BASE, a, active) - peak
+                projected_water = active["water_load"] + base_water_demand
+                impacts = tuple(delta * decision.scale for delta in (delta_energy, delta_firm, delta_water))
+                if not supports_utility_recovery((power, peak_margin, water), (projected_demand, peak, projected_water), impacts):
+                    return None, block
+                service_recovery = True
         annual_service = sum(asset["opex"] for asset in self.assets if asset["retires"] > start + duration)
         if annual_service + opex > max(.3, current["revenue"] * .16):
             return None, "New operating obligations exceed the recurrent spending limit"
         asset = dict(project=code, title=decision.novel_title or project["name"], cells=cells, cost=cost,
                      remaining=cost, scale=decision.scale, start=start, opens=start + duration,
                      duration=duration, retires=start + duration + lifespan, opex=opex, effects=e)
+        if service_recovery:
+            asset["service_recovery"] = True
         return asset, ""
 
     def apply(self, decision, current, event, budget):
@@ -181,7 +217,9 @@ class World:
             current["escrow"] += asset["cost"]
             current["committed"] += asset["cost"]
             budget -= asset["cost"]
-            row.update(status="approved", reason="Feasibility and commitments accepted", asset_id=asset["id"])
+            approval = ("Reduces the projected utility shortfall with a small additional load"
+                        if asset.get("service_recovery") else "Feasibility and commitments accepted")
+            row.update(status="approved", reason=approval, asset_id=asset["id"])
         self.decisions.append(row)
         return max(0., budget)
 
@@ -200,6 +238,7 @@ class World:
         budget = min(self.config.budget * min(self.config.frequency, START + self.config.years - year + 1),
                      max(0., current["cash"] - current["essential"] * a.reserve_floor))
         decision_status = "No decision scheduled"
+        self.screened.clear()
         if (year - START - 1) % self.config.frequency == 0:
             if year + MIN_LEAD > START + self.config.years:
                 decision_status = "Too late to complete a new project before the final year."
@@ -207,7 +246,14 @@ class World:
                 before = len(self.decisions)
                 for decision in policy.choose(self, current, event, budget):
                     budget = self.apply(decision, current, event, budget)
-                decision_status = "Proposals assessed" if len(self.decisions) > before else "No proposals submitted"
+                if len(self.decisions) > before:
+                    decision_status = "Proposals assessed"
+                elif self.screened:
+                    decision_status = "No candidates passed planning checks"
+                else:
+                    decision_status = "No proposals submitted"
+        if self.screened:
+            current["screened"] = dict(self.screened)
         current.update(
             decision_status=decision_status, debt_share=100 * current["debt"] / current["gdp"],
             shock_recession=event["recession"], shock_flood=event["flood"], shock_heatwave=event["heatwave"],
@@ -227,12 +273,11 @@ def run_experiment(config, policy, callback=None):
     config_json = config.model_dump(mode="json")
     provider = policy.metadata()
     files = ["baseline.json", "catalogue.json", "grid.csv.gz", "provenance.json"]
-    revision = MODEL_REVISION
-    if config.utility_model == "calibrated":
+    revision = next(revision for revision, model in UTILITY_MODELS.items() if model == config.utility_model)
+    if config.utility_model != "legacy":
         files.append("utility_history.json")
     else:
         config_json.pop("utility_model")
-        revision = LEGACY_REVISION
     inputs = {file: hashlib.sha256((DATA / file).read_bytes()).hexdigest() for file in files}
     identity = dict(config=config_json, provider=provider, inputs=inputs, revision=revision)
     fingerprint = hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()[:16]

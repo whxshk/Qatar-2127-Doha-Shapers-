@@ -33,7 +33,7 @@ DEFAULTS = {
     "simple_years": 100, "simple_scenario": "moderate", "cfg_years": 100, "cfg_ministers": ["generalist"],
     "cfg_budget": 28., "cfg_growth": .9, "cfg_transition": 1.3, "cfg_frequency": 1,
     "cfg_seed": 42, "cfg_repeats": 1, "cfg_scenario": "moderate", "cfg_mode": "sandbox",
-    "cfg_name": "Custom", "cfg_export_maps": True, "cfg_utility": "calibrated",
+    "cfg_name": "Custom", "cfg_export_maps": True, "cfg_utility": "adaptive",
     **{f"simple_{index}": "Moderate" for index in range(len(SIMPLE))},
     **{f"weight_{key}": 25. for key in KEYS},
     **{f"assume_{key}": round(control.default * 100, 8) if control.percent else control.default
@@ -324,8 +324,9 @@ def lab():
         c.selectbox("Decision engine", modes, key="cfg_mode",
                     format_func=lambda mode: {"sandbox": "Public Sandbox", "ai": "AI Research Experiment"}[mode])
         st.multiselect("Comparison group", MINISTERS, format_func=lambda code: VISIONS[code][0], key="cfg_ministers")
-        st.selectbox("Utility model", ("calibrated", "legacy"), key="cfg_utility",
-                     format_func=lambda model: {"calibrated": "2.1 · Qatar Open Data demand and peak screening",
+        st.selectbox("Model version", ("adaptive", "calibrated", "legacy"), key="cfg_utility",
+                     format_func=lambda model: {"adaptive": "2.2 · Utility planning and project scheduling",
+                                                "calibrated": "2.1 · Qatar Open Data demand and peak screening",
                                                 "legacy": "2.0 · Original annual utility model"}[model])
         st.checkbox("Include maps in data exports", key="cfg_export_maps")
         st.button("Reset experiment design", on_click=reset_controls,

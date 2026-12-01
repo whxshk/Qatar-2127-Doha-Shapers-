@@ -6,7 +6,7 @@ import json
 from urllib.parse import urlencode, urlsplit, urlunsplit
 
 from .config import Config
-from .engine import LEGACY_REVISION, MODEL_REVISION
+from .engine import UTILITY_MODELS, replay_settings
 
 PARAM = "qatar"
 MAX_LENGTH = 4096
@@ -18,7 +18,7 @@ def inputs_key(result):
 
 
 def encode_share(result, run):
-    if result["revision"] not in (MODEL_REVISION, LEGACY_REVISION) or result["config"]["mode"] != "sandbox" or run["repetition"] > 5:
+    if result["revision"] not in UTILITY_MODELS or result["config"]["mode"] != "sandbox" or run["repetition"] > 5:
         return None
     config = Config.model_validate({**result["config"], "ministers": [run["minister"]], "repeats": run["repetition"]})
     settings = config.model_dump(mode="json", exclude_defaults=True)
@@ -33,11 +33,11 @@ def decode_share(token):
             raise ValueError
         raw = base64.b64decode(token + "=" * (-len(token) % 4), altchars=b"-_", validate=True)
         revision, dataset, settings = json.loads(raw)
-        if revision not in (MODEL_REVISION, LEGACY_REVISION) or not isinstance(dataset, str) or len(dataset) != 16:
+        if not isinstance(revision, str) or revision not in UTILITY_MODELS or not isinstance(dataset, str) or len(dataset) != 16:
             raise ValueError
         if not isinstance(settings, dict):
             raise ValueError
-        config = Config.model_validate({**settings, "utility_model": "legacy" if revision == LEGACY_REVISION else "calibrated"})
+        config = Config.model_validate(replay_settings(settings, revision))
         if config.mode != "sandbox" or len(config.ministers) != 1 or config.repeats > 5:
             raise ValueError
         return config, dataset

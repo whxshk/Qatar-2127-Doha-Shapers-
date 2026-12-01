@@ -6,7 +6,7 @@ import pytest
 from qatar.assumptions import Assumptions
 from qatar.config import Config, ROOT
 from qatar.economy import utility_supply
-from qatar.engine import BASE, run_experiment
+from qatar.engine import BASE, CATALOGUE, MODEL_REVISION, run_experiment, supports_utility_recovery
 from qatar.policy import SandboxPolicy
 from qatar.share import decode_share, encode_share, inputs_key
 from qatar.utilities import calibration, firm_supply, history
@@ -46,7 +46,7 @@ def test_reclaimed_water_stays_separate_from_potable():
 def test_simulation_exposes_both_power_limits_and_input_fingerprint():
     config = Config(years=25, ministers=("generalist",), assumptions={"energy_supply": .8})
     result = run_experiment(config, SandboxPolicy())
-    assert result["revision"] == "2.1" and "utility_history.json" in result["inputs"]
+    assert result["revision"] == MODEL_REVISION and "utility_history.json" in result["inputs"]
     annual = result["runs"][0]["annual"]
     assert any(row["energy_peak_security"] < row["energy_annual_security"] for row in annual)
     for row in annual:
@@ -54,8 +54,9 @@ def test_simulation_exposes_both_power_limits_and_input_fingerprint():
         assert row["water_security"] == pytest.approx(100 * row["water"] / row["water_use"])
 
 
-def test_published_legacy_link_replays_a_year_for_year_archived_run():
-    archive = ROOT / "outputs" / "4a42dc2ec7b3d09a" / "state.json.gz"
+@pytest.mark.parametrize(("revision", "experiment"), (("2.0", "4a42dc2ec7b3d09a"), ("2.1", "8095bd57c8aa1473")))
+def test_archived_link_replays_a_year_for_year_run(revision, experiment):
+    archive = ROOT / "outputs" / experiment / "state.json.gz"
     with gzip.open(archive, "rt") as file:
         stored = json.load(file)
     run = stored["runs"][0]
@@ -63,7 +64,25 @@ def test_published_legacy_link_replays_a_year_for_year_archived_run():
     replay, snapshot = decode_share(token)
     assert snapshot == inputs_key(stored)
     restored = run_experiment(replay, SandboxPolicy())
-    assert restored["revision"] == "2.0"
+    assert restored["revision"] == revision
     assert inputs_key(restored) == snapshot
     assert restored["runs"][0]["annual"] == run["annual"]
     assert restored["runs"][0]["decisions"] == run["decisions"]
+
+
+def test_people_first_plan_recovers_instead_of_stalling():
+    run = run_experiment(Config(ministers=("humanist",)), SandboxPolicy())["runs"][0]
+    openings = sorted({asset["opens"] for asset in run["assets"]})
+    assert openings[-1] >= 2121
+    assert max(b - a for a, b in zip(openings, openings[1:])) <= 5
+    assert any(asset.get("service_recovery") for asset in run["assets"])
+    assert any(row["start_in"] and row["status"] == "approved" for row in run["decisions"])
+    assert {"energy", "infrastructure", "innovation", "protected"} <= {
+        CATALOGUE[asset["project"]]["use"] for asset in run["assets"]}
+
+
+def test_recovery_needs_a_net_improvement_and_limits_other_loads():
+    margins, loads = (4, -3, -20), (50, 10, 600)
+    assert supports_utility_recovery(margins, loads, (0, 1, -.2))
+    assert not supports_utility_recovery(margins, loads, (0, 1, -6.1))
+    assert not supports_utility_recovery(margins, loads, (-.1, -.01, -.05))
