@@ -13,9 +13,18 @@ COUNTRYSIDE = "Outside mapped city areas"
 
 
 @lru_cache(maxsize=1)
-def city_map_data():
-    return (json.loads((DATA / "city_centers.json").read_text()),
-            json.loads((DATA / "qatar_boundary.geojson").read_text()))
+def city_centers():
+    return json.loads((DATA / "city_centers.json").read_text())
+
+
+@lru_cache(maxsize=1)
+def city_grid_positions():
+    from pyproj import Transformer
+
+    # The stored EPSG:32639 grid uses integer indices for each cell's southwest corner.
+    to_grid = Transformer.from_crs(4326, 32639, always_xy=True)
+    projected = (to_grid.transform(place["lon"], place["lat"]) for place in city_centers())
+    return tuple((x / 1000 - .5, y / 1000 - .5) for x, y in projected)
 
 
 def assign_cells(geography, places):

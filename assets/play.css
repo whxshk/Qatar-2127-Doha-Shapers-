@@ -98,3 +98,10 @@
 }
 @media(prefers-reduced-motion:reduce){[data-testid="stMain"],html{scroll-behavior:auto}.st-key-simple_vision label,.st-key-simple_scenario label,.st-key-simple_years label{transition:none}}
 </style>
+<style>
+.st-key-land_map_panel{background:#e9ede7;border:1px solid #cbd3c8;border-radius:16px;padding:.65rem .75rem .8rem}
+.land-legend{display:flex;flex-wrap:wrap;gap:.35rem .8rem;font-size:.8rem;color:#343348;line-height:1.25}
+.land-legend span{display:inline-flex;align-items:center;gap:.34rem}
+.land-legend i{display:block;width:.75rem;height:.75rem;border:1px solid #67615c;border-radius:2px;flex:none}
+.land-legend i.city{width:.58rem;height:.58rem;transform:rotate(45deg);border-radius:1px;margin-inline:.08rem}
+</style>

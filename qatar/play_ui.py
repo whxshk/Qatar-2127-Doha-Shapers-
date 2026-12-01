@@ -7,10 +7,10 @@ import base64
 import plotly.graph_objects as go
 import streamlit as st
 
-from .cities import COUNTRYSIDE, assign_cells, city_map_data, city_snapshot
+from .cities import COUNTRYSIDE, assign_cells, city_centers, city_grid_positions, city_snapshot
 from .config import ROOT, START
 from .results import PALETTE
-from .ui_components import map_chart
+from .ui_components import land_use_figure
 
 INK = "#242249"
 PAPER = "#fffaf1"
@@ -51,42 +51,31 @@ def frame(fig, *, height=300, x="", y=""):
     return fig
 
 
-def city_figure(places, boundary, values, active):
-    fig = go.Figure()
-    for feature in boundary["features"]:
-        geo = feature["geometry"]
-        rings = geo["coordinates"] if geo["type"] == "MultiPolygon" else [geo["coordinates"]]
-        for ring in rings:
-            x, y = zip(*ring[0])
-            fig.add_scatter(x=x, y=y, mode="lines", fill="toself", line=dict(width=1.5, color="#a77962"),
-                            fillcolor="#efdbaf", hoverinfo="skip", showlegend=False)
-    sizes = [min(35, 13 + 4 * len(values[p["name"]]["projects"]) ** .5) for p in places]
-    visible_label = {"Doha", "Lusail", "Al Khor", "Dukhan", "Al Wakrah", "Al Ruwais", "Mesaieed"}
-    positions = {"Doha": "bottom left", "Lusail": "middle right", "Dukhan": "middle left",
-                 "Al Rayyan": "bottom left", "Al Wakrah": "middle right", "Mesaieed": "bottom right",
-                 "Ras Laffan": "top right", "Al Ruwais": "top left", "Al Shahaniya": "top left",
-                 "Umm Salal Muhammad": "middle left"}
-    abbreviations = {"Umm Salal Muhammad": "Umm Salal"}
-    fig.add_scatter(
-        x=[p["lon"] for p in places], y=[p["lat"] for p in places], mode="markers+text",
+def city_pins(places, values, active):
+    x, y = zip(*city_grid_positions())
+    return go.Scatter(
+        x=x, y=y, mode="markers", name="City centers",
         customdata=[(p["name"], len(values[p["name"]]["projects"]), values[p["name"]]["changed"]) for p in places],
-        text=[abbreviations.get(p["name"], p["name"]) if p["name"] in visible_label or p["name"] == active else "" for p in places],
-        textposition=[positions.get(p["name"], "top center") for p in places], textfont=dict(size=12, color=INK),
-        marker=dict(size=sizes, color=[BERRY if p["name"] == active else TEAL for p in places],
-                    opacity=.93, line=dict(width=2, color="#fffaf0")), showlegend=False,
+        marker=dict(symbol="diamond", size=[12 if p["name"] == active else 7 for p in places],
+                    color=[BERRY if p["name"] == active else INK for p in places],
+                    line=dict(width=1.4, color="#fffaf0")),
         hovertemplate="<b>%{customdata[0]}</b><br>%{customdata[1]} new projects operating<br>%{customdata[2]:.1f} km² changed<extra></extra>",
+        showlegend=False,
     )
-    fig.update_layout(height=480, paper_bgcolor="#dcf1ef", plot_bgcolor="#dcf1ef", clickmode="event+select",
-                      margin=dict(l=8, r=12, b=10, t=15), hoverlabel=dict(bgcolor="white"),
-                      xaxis=dict(visible=False, range=[50.52, 51.93], fixedrange=True),
-                      yaxis=dict(visible=False, range=[24.46, 26.33], scaleanchor="x", scaleratio=1.12, fixedrange=True))
-    return fig
+
+
+def land_legend(show_cities):
+    items = [(label, colour, "land") for label, colour in PALETTE.values()]
+    if show_cities:
+        items.append(("City center", INK, "city"))
+    key = "".join(f'<span><i class="{shape}" style="background:{colour}"></i>{escape(label)}</span>'
+                  for label, colour, shape in items)
+    st.html(f'<div class="land-legend" aria-label="Land-use map legend">{key}</div>')
 
 
 @st.cache_data(show_spinner=False, max_entries=8)
 def city_regions(geography):
-    places, _ = city_map_data()
-    return assign_cells(geography, places)
+    return assign_cells(geography, city_centers())
 
 
 def choose_city_from_map():
@@ -97,9 +86,9 @@ def choose_city_from_map():
 
 
 def city_view(result, run):
-    section("cities", "Explore the cities", "Pick a city and move the year slider to follow what opened nearby.")
+    section("cities", "Explore Qatar", "Move the year slider to see how the land changed. Pick a city to see what opened nearby.")
     geo = result["geography"]
-    places, boundary = city_map_data()
+    places = city_centers()
     regions = city_regions(geo)
     final = run["annual"][-1]["year"]
     year = st.slider("Map year", START, final, final, key="land_year")
@@ -110,9 +99,14 @@ def city_view(result, run):
         st.session_state.city_pick = candidate["name"]
     left, right = st.columns([1.16, 1], gap="medium")
     with left:
-        city = st.session_state.get("city_pick", "Doha")
-        st.plotly_chart(city_figure(places, boundary, current, city), key="city_map", on_select=choose_city_from_map,
-                        selection_mode="points", config={"displayModeBar": False, "scrollZoom": False})
+        with st.container(key="land_map_panel"):
+            show_cities = st.toggle("Show city pins", value=True, key="show_city_pins")
+            fig = land_use_figure(geo, run, year)
+            if show_cities:
+                fig.add_trace(city_pins(places, current, st.session_state.city_pick))
+            st.plotly_chart(fig, key="city_map", on_select=choose_city_from_map, selection_mode="points",
+                            config={"displayModeBar": False, "scrollZoom": False})
+            land_legend(show_cities)
         st.caption(f"{sum(len(v['projects']) for v in current.values())} new projects operating across Qatar in {year}. "
                    f"{len(current[COUNTRYSIDE]['projects'])} sit outside the areas around the mapped cities.")
     with right:
@@ -146,13 +140,17 @@ def city_view(result, run):
                 st.write(f"{opened} · {title}")
         if report["building"]:
             st.caption(f"{len(report['building'])} projects were under construction.")
-    st.caption("City centers from © OpenStreetMap contributors. Nearest-center areas reach up to 15 km and use the existing simulation grid. Qatar outline from Natural Earth.")
-    with st.expander("Open the detailed land grid"):
-        if st.toggle("Show grid cells", key="show_land_grid"):
-            map_chart(geo, run, year, "main_grid")
-            st.caption("The grid shows the real simulated land classification at the selected year.")
-            for label, color in PALETTE.values():
-                st.markdown(f"<span style='color:{color}'>■</span> {escape(label)}", unsafe_allow_html=True)
+        with st.expander("Read land-use values"):
+            st.dataframe([
+                {"Land use": label, "2026 area (km²)": round(origin["area"][use], 1),
+                 f"{year} area (km²)" if year != START else "Selected area (km²)": round(report["area"][use], 1),
+                 "Change (km²)": round(report["area"][use] - origin["area"][use], 1)}
+                for use, (label, _) in PALETTE.items()
+            ], hide_index=True, width="stretch")
+    st.caption("Each square represents a modeled 1 km grid cell. City pins use OpenStreetMap centers and the city totals use nearby "
+               "cells within 15 km. Grid sources include Natural Earth, Qatar Open Data / geoBoundaries and © OpenStreetMap "
+               "contributors. Use the grid to explore the simulation. Property boundaries, ownership, permits and utility connections "
+               "are outside its scope.")
 
 
 def national_charts(run):

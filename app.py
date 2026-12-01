@@ -74,7 +74,7 @@ def finish(result, maps=True):
     st.session_state.pop("replaying_link", None)
     st.session_state.scroll_anchor = "future-top"
     st.session_state.result = result
-    for key in ("comparison", "sensitivity", "export_bundle", "run_select", "year_choice", "land_year", "city_pick", "city_map", "show_land_grid",
+    for key in ("comparison", "sensitivity", "export_bundle", "run_select", "year_choice", "land_year", "city_pick", "city_map", "show_city_pins",
                 "compare_repetition", "compare_anchor"):
         st.session_state.pop(key, None)
     st.session_state.export_maps = maps

@@ -4,10 +4,13 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
-from qatar.cities import COUNTRYSIDE, assign_cells, city_map_data, city_snapshot
+from qatar.cities import COUNTRYSIDE, assign_cells, city_centers, city_grid_positions, city_snapshot
 from qatar.config import Config, START
 from qatar.engine import MODEL_REVISION, run_experiment
+from qatar.play_ui import city_pins
 from qatar.policy import SandboxPolicy
+from qatar.results import PALETTE
+from qatar.ui_components import land_use_figure
 from qatar.share import PARAM, decode_share, encode_share, inputs_key, share_url
 
 
@@ -20,10 +23,9 @@ def example():
 
 def test_city_projection_matches_grid_and_asset_totals(example):
     geo = example["geography"]
-    places, boundary = city_map_data()
+    places = city_centers()
     assert len(places) == 11
     assert "Doha" in [place["name"] for place in places]
-    assert boundary["type"] == "FeatureCollection"
     lookup = assign_cells(geo, places)
     assert len(lookup) == len(geo) and COUNTRYSIDE in lookup.values()
     run = example["runs"][0]
@@ -33,6 +35,33 @@ def test_city_projection_matches_grid_and_asset_totals(example):
     assert sum(len(area["projects"]) for area in final.values()) == run["annual"][-1]["operating"]
     assert sum(sum(area["area"].values()) for area in final.values()) == pytest.approx(sum(cell["area"] for cell in geo))
     assert any(area["changed"] > 0 for area in final.values())
+
+
+def test_land_map_uses_saved_year_and_aligns_city_centers(example):
+    geo, run = example["geography"], example["runs"][0]
+    asset = next(asset for asset in run["assets"] if asset["opens"] <= 2051 < asset["retires"])
+    cell = next(cell for cell in geo if cell["id"] == asset["cells"][0])
+    baseline = land_use_figure(geo, run, START)
+    final = land_use_figure(geo, run, 2051)
+    heatmap = final.data[0]
+    x, y = heatmap.x.index(cell["x"]), heatmap.y.index(cell["y"])
+    assert heatmap.type == "heatmap"
+    assert heatmap.z[y][x] != baseline.data[0].z[y][x]
+    assert list(PALETTE.values())[int(heatmap.z[y][x])][0] in heatmap.text[y][x]
+    assert final.layout.yaxis.scaleanchor == "x"
+    for (px, py), place in zip(city_grid_positions(), city_centers()):
+        nearest = min(geo, key=lambda row: (row["lat"] - place["lat"]) ** 2 + (row["lon"] - place["lon"]) ** 2)
+        assert abs(px - nearest["x"]) < 2 and abs(py - nearest["y"]) < 2
+
+
+def test_city_pin_names_stay_in_the_hover_details(example):
+    geo, run = example["geography"], example["runs"][0]
+    places = city_centers()
+    snapshot = city_snapshot(geo, places, assign_cells(geo, places), run, 2051)
+    pins = city_pins(places, snapshot, "Doha")
+    assert pins.mode == "markers"
+    assert pins.text is None
+    assert {item[0] for item in pins.customdata} == {place["name"] for place in places}
 
 
 def test_custom_share_link_recreates_selected_repetition(example):

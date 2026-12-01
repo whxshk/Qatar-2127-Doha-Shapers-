@@ -9,6 +9,9 @@ from .engine import CATALOGUE, RESEARCH
 from .results import METRICS, PALETTE, land_snapshot, model_json
 from .story import vision_name
 
+MAP_WATER = "#e9ede7"
+MAP_INK = "#57534b"
+
 CURVES = ("#8f3452", "#51745b", "#436887", "#ad7037", "#736293", "#537078")
 
 
@@ -29,7 +32,7 @@ def decision_table(rows):
                  column_config={"cost": st.column_config.NumberColumn("Cost · QAR bn", format="%.2f")})
 
 
-def map_chart(geo, run, year, key):
+def land_use_figure(geo, run, year):
     uses = land_snapshot(geo, run, year)
     left, right = min(c["x"] for c in geo), max(c["x"] for c in geo)
     bottom, top = min(c["y"] for c in geo), max(c["y"] for c in geo)
@@ -45,10 +48,18 @@ def map_chart(geo, run, year, key):
     fig = go.Figure(go.Heatmap(z=z, x=list(range(left, right + 1)), y=list(range(bottom, top + 1)),
                              text=text, hovertemplate="%{text}<extra></extra>", hoverongaps=False,
                              zmin=-.5, zmax=len(PALETTE) - .5, colorscale=scale, showscale=False))
-    fig.update_yaxes(scaleanchor="x", scaleratio=1, visible=False)
-    fig.update_xaxes(visible=False)
-    fig.update_layout(height=480, margin=dict(l=0, r=0, t=2, b=2), plot_bgcolor="#eee7db", paper_bgcolor="#eee7db")
-    st.plotly_chart(fig, width="stretch", key=key, config={"displaylogo": False, "scrollZoom": False})
+    fig.update_yaxes(range=[bottom - 4, top + 4], scaleanchor="x", scaleratio=1, visible=False)
+    fig.update_xaxes(range=[left - 4, right + 7], constrain="range", visible=False)
+    fig.update_layout(height=490, margin=dict(l=12, r=12, t=18, b=16), plot_bgcolor=MAP_WATER,
+                      paper_bgcolor=MAP_WATER, hoverlabel=dict(bgcolor="#fffaf1", font_color=MAP_INK))
+    fig.add_annotation(x=left + 2, y=top - 7, ax=0, ay=21, text="N", showarrow=True, arrowhead=2,
+                       arrowsize=1, arrowcolor=MAP_INK, font=dict(color=MAP_INK, size=11))
+    scale_y = bottom + 5
+    fig.add_shape(type="line", x0=left, x1=left + 20, y0=scale_y, y1=scale_y,
+                  line=dict(color=MAP_INK, width=2))
+    fig.add_annotation(x=left + 10, y=scale_y + 2, text="20 km", showarrow=False, yanchor="bottom",
+                       font=dict(color=MAP_INK, size=10), bgcolor=MAP_WATER)
+    return fig
 
 
 def chart(runs, metric, key):
