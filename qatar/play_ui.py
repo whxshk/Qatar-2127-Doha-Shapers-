@@ -1,0 +1,192 @@
+"""Presentation helpers for the public Qatar journey."""
+from collections import Counter
+from functools import lru_cache
+from html import escape
+import base64
+
+import plotly.graph_objects as go
+import streamlit as st
+
+from .cities import COUNTRYSIDE, assign_cells, city_map_data, city_snapshot
+from .config import ROOT, START
+from .results import PALETTE
+from .ui_components import map_chart
+
+INK = "#242249"
+PAPER = "#fffaf1"
+TEAL = "#146e72"
+BERRY = "#833c88"
+
+
+@lru_cache(maxsize=24)
+def art_url(name):
+    file = ROOT / "assets" / "play" / f"{name}.webp"
+    if file.exists():
+        return "data:image/webp;base64," + base64.b64encode(file.read_bytes()).decode("ascii")
+    return ""
+
+
+def art(name, *, css_class="", alt=""):
+    url = art_url(name)
+    return f'<img class="{css_class}" src="{url}" alt="{escape(alt, quote=True)}">' if url else ""
+
+
+def image_card_styles(slot, names):
+    rules = [f'.st-key-{slot} [role="radiogroup"] > div:nth-child({i}) {{ --tile:url("{url}"); }}'
+             for i, name in enumerate(names, 1) if (url := art_url(name))]
+    if rules:
+        st.html("<style>" + "".join(rules) + "</style>")
+
+
+def section(anchor, heading, intro=""):
+    description = f"<p>{escape(intro)}</p>" if intro else ""
+    st.html(f'<section class="quest-section" id="{anchor}" tabindex="-1"><h2>{escape(heading)}</h2>{description}</section>')
+
+
+def frame(fig, *, height=300, x="", y=""):
+    fig.update_layout(height=height, paper_bgcolor=PAPER, plot_bgcolor=PAPER, font=dict(color=INK, size=12),
+                      margin=dict(l=12, r=12, t=12, b=48), legend=dict(orientation="h", yanchor="top", y=-.16),
+                      xaxis_title=x, yaxis_title=y, hoverlabel=dict(bgcolor="white", font_color=INK))
+    fig.update_yaxes(gridcolor="#ecddeb")
+    return fig
+
+
+def city_figure(places, boundary, values, active):
+    fig = go.Figure()
+    for feature in boundary["features"]:
+        geo = feature["geometry"]
+        rings = geo["coordinates"] if geo["type"] == "MultiPolygon" else [geo["coordinates"]]
+        for ring in rings:
+            x, y = zip(*ring[0])
+            fig.add_scatter(x=x, y=y, mode="lines", fill="toself", line=dict(width=1.5, color="#a77962"),
+                            fillcolor="#efdbaf", hoverinfo="skip", showlegend=False)
+    sizes = [min(35, 13 + 4 * len(values[p["name"]]["projects"]) ** .5) for p in places]
+    visible_label = {"Doha", "Lusail", "Al Khor", "Dukhan", "Al Wakrah", "Al Ruwais", "Mesaieed"}
+    positions = {"Doha": "bottom left", "Lusail": "middle right", "Dukhan": "middle left",
+                 "Al Rayyan": "bottom left", "Al Wakrah": "middle right", "Mesaieed": "bottom right",
+                 "Ras Laffan": "top right", "Al Ruwais": "top left", "Al Shahaniya": "top left",
+                 "Umm Salal Muhammad": "middle left"}
+    abbreviations = {"Umm Salal Muhammad": "Umm Salal"}
+    fig.add_scatter(
+        x=[p["lon"] for p in places], y=[p["lat"] for p in places], mode="markers+text",
+        customdata=[(p["name"], len(values[p["name"]]["projects"]), values[p["name"]]["changed"]) for p in places],
+        text=[abbreviations.get(p["name"], p["name"]) if p["name"] in visible_label or p["name"] == active else "" for p in places],
+        textposition=[positions.get(p["name"], "top center") for p in places], textfont=dict(size=12, color=INK),
+        marker=dict(size=sizes, color=[BERRY if p["name"] == active else TEAL for p in places],
+                    opacity=.93, line=dict(width=2, color="#fffaf0")), showlegend=False,
+        hovertemplate="<b>%{customdata[0]}</b><br>%{customdata[1]} new projects operating<br>%{customdata[2]:.1f} km² changed<extra></extra>",
+    )
+    fig.update_layout(height=480, paper_bgcolor="#dcf1ef", plot_bgcolor="#dcf1ef", clickmode="event+select",
+                      margin=dict(l=8, r=12, b=10, t=15), hoverlabel=dict(bgcolor="white"),
+                      xaxis=dict(visible=False, range=[50.52, 51.93], fixedrange=True),
+                      yaxis=dict(visible=False, range=[24.46, 26.33], scaleanchor="x", scaleratio=1.12, fixedrange=True))
+    return fig
+
+
+@st.cache_data(show_spinner=False, max_entries=8)
+def city_regions(geography):
+    places, _ = city_map_data()
+    return assign_cells(geography, places)
+
+
+def choose_city_from_map():
+    selection = st.session_state.get("city_map")
+    points = selection.selection.points if selection else []
+    if points and (location := points[-1].get("customdata")):
+        st.session_state.city_pick = location[0]
+
+
+def city_view(result, run):
+    section("cities", "Explore the cities", "Pick a city and move the year slider to follow what opened nearby.")
+    geo = result["geography"]
+    places, boundary = city_map_data()
+    regions = city_regions(geo)
+    final = run["annual"][-1]["year"]
+    year = st.slider("Map year", START, final, final, key="land_year")
+    baseline = city_snapshot(geo, places, regions, run, START)
+    current = city_snapshot(geo, places, regions, run, year)
+    if "city_pick" not in st.session_state:
+        candidate = max(places, key=lambda place: current[place["name"]]["changed"])
+        st.session_state.city_pick = candidate["name"]
+    left, right = st.columns([1.16, 1], gap="medium")
+    with left:
+        city = st.session_state.get("city_pick", "Doha")
+        st.plotly_chart(city_figure(places, boundary, current, city), key="city_map", on_select=choose_city_from_map,
+                        selection_mode="points", config={"displayModeBar": False, "scrollZoom": False})
+        st.caption(f"{sum(len(v['projects']) for v in current.values())} new projects operating across Qatar in {year}. "
+                   f"{len(current[COUNTRYSIDE]['projects'])} sit outside the areas around the mapped cities.")
+    with right:
+        names = [place["name"] for place in places] + [COUNTRYSIDE]
+        city = st.selectbox("Choose a city area", names, key="city_pick")
+        report, origin = current[city], baseline[city]
+        area = report["changed"]
+        st.subheader(f"{city} in {year}")
+        a, b = st.columns(2)
+        a.metric("New projects operating", len(report["projects"]))
+        b.metric("Land changed", f"{area:,.1f} km²")
+        categories = [use for use in PALETTE if abs(report["area"][use] - origin["area"][use]) > .03]
+        if categories:
+            names = [PALETTE[use][0] for use in categories]
+            differences = [report["area"][use] - origin["area"][use] for use in categories]
+            areas = [(origin["area"][use], report["area"][use]) for use in categories]
+            land = go.Figure(go.Bar(
+                y=names, x=differences, orientation="h", customdata=areas,
+                marker_color=[TEAL if change > 0 else "#d08354" for change in differences],
+                hovertemplate=f"%{{x:+.1f}} km²<br>2026: %{{customdata[0]:.1f}} km²<br>{year}: %{{customdata[1]:.1f}} km²<extra></extra>",
+            ))
+            land.update_xaxes(zeroline=True, zerolinecolor="#79598a", gridcolor="#eedfeb")
+            st.plotly_chart(frame(land, height=max(225, 95 + 28 * len(categories)), x="Land-use change since 2026 (km²)"),
+                            key="city_land_deltas", config={"displayModeBar": False})
+        else:
+            st.caption(f"Land use here matches the 2026 starting map at the selected year.")
+        highlights = sorted(report["projects"], key=lambda project: (-project[1], project[0]))
+        if highlights:
+            st.markdown("**Recently opened and still operating**")
+            for title, opened, sector in highlights[:4]:
+                st.write(f"{opened} · {title}")
+        if report["building"]:
+            st.caption(f"{len(report['building'])} projects were under construction.")
+    st.caption("City centers from © OpenStreetMap contributors. Nearest-center areas reach up to 15 km and use the existing simulation grid. Qatar outline from Natural Earth.")
+    with st.expander("Open the detailed land grid"):
+        if st.toggle("Show grid cells", key="show_land_grid"):
+            map_chart(geo, run, year, "main_grid")
+            st.caption("The grid shows the real simulated land classification at the selected year.")
+            for label, color in PALETTE.values():
+                st.markdown(f"<span style='color:{color}'>■</span> {escape(label)}", unsafe_allow_html=True)
+
+
+def national_charts(run):
+    tracks = {
+        "Daily life, nature & innovation": (("wellbeing", "Quality of life", "#92417a"), ("biodiversity", "Biodiversity", TEAL),
+                                               ("innovation", "Innovation", "#6956aa")),
+        "Economy": (("gdp", "Real GDP (QAR bn)", BERRY),),
+        "Water & electricity": (("water_security", "Water coverage (%)", "#4075bf"),
+                                 ("energy_security", "Electricity coverage (%)", "#ac6229")),
+        "Public spending": (("capex", "Construction payments (QAR bn)", BERRY),
+                             ("maintenance", "Annual maintenance (QAR bn)", TEAL)),
+    }
+    view = st.selectbox("What do you want to track?", tracks, key="data_track")
+    annual = run["annual"]
+    fig = go.Figure()
+    for key, label, color in tracks[view]:
+        fig.add_scatter(x=[row["year"] for row in annual], y=[row[key] for row in annual],
+                        mode="lines", name=label, line=dict(color=color, width=3), hovertemplate="%{y:,.1f}<extra>%{fullData.name}</extra>")
+    if view == "Water & electricity":
+        fig.add_hline(y=100, line_dash="dot", line_color="#776682", annotation_text="Demand covered")
+    fig.update_layout(hovermode="x unified")
+    unit = {"Daily life, nature & innovation": "Model index /100", "Economy": "QAR billion",
+            "Water & electricity": "% of demand", "Public spending": "QAR billion"}
+    st.plotly_chart(frame(fig, y=unit[view]), key="national_story", config={"displayModeBar": False})
+    accepted = Counter(row["year"] for row in run["decisions"] if row["status"] == "approved")
+    rejected = Counter(row["year"] for row in run["decisions"] if row["status"] == "rejected")
+    opened = Counter(asset["opens"] for asset in run["assets"])
+    years = [row["year"] for row in annual[1:]]
+    proposals = go.Figure()
+    for counts, label, color in ((accepted, "Approved", TEAL), (rejected, "Rejected", "#d99164")):
+        proposals.add_bar(x=years, y=[counts[year] for year in years], name=label, marker_color=color)
+    proposals.add_scatter(x=years, y=[opened[year] for year in years], name="Opened", mode="lines",
+                          line=dict(color=BERRY, width=2), connectgaps=False)
+    proposals.update_layout(barmode="stack", hovermode="x unified")
+    st.markdown("**Projects proposed and opened**")
+    st.plotly_chart(frame(proposals, height=260, y="Projects per year"), key="project_activity",
+                    config={"displayModeBar": False})

@@ -1,4 +1,5 @@
 from qatar.config import ROOT
+from qatar.share import PARAM, encode_share
 from streamlit.testing.v1 import AppTest
 
 
@@ -12,21 +13,34 @@ def test_public_journey_and_paired_comparison():
     assert not app.number_input
     by_label(app.button, "Create Your Future").click().run()
     by_label(app.radio, "Choose your vision").set_value("environmentalist")
-    by_label(app.button_group, "Time horizon").set_value(25)
+    by_label(app.button, "Continue").click().run()
+    by_label(app.radio, "Time horizon").set_value(25)
+    by_label(app.button, "Continue").click().run()
+    by_label(app.radio, "Global scenario").set_value("adverse")
+    by_label(app.button, "Back").click().run()
+    assert by_label(app.radio, "Time horizon").value == 25
+    by_label(app.button, "Continue").click().run()
+    assert by_label(app.radio, "Global scenario").value == "adverse"
     by_label(app.button, "Shape My Qatar").click().run()
     assert not app.exception
     assert app.session_state.nav == "Explore Results"
     assert app.session_state.result["runs"][0]["annual"][-1]["year"] == 2051
-    for tab in ("Journey through time", "Explore the land", "Trade-offs", "Decisions & data", "Share & download"):
-        by_label(app.button_group, "Inspect results").set_value(tab).run()
-        assert not app.exception, tab
-        if tab == "Explore the land":
-            by_label(app.slider, "Saved simulation year").set_value(2026).run()
-            by_label(app.selectbox, "Cell ID").select("Q-00001").run()
-            assert not app.exception
-        if tab == "Share & download":
-            by_label(app.button, "Prepare full experiment archive").click().run()
-            assert app.session_state.export_bundle[:2] == b"PK"
+    assert len(app.get("plotly_chart")) >= 3
+    by_label(app.slider, "Map year").set_value(2026).run()
+    by_label(app.selectbox, "Choose a city area").select("Lusail").run()
+    by_label(app.selectbox, "What do you want to track?").select("Water & electricity").run()
+    by_label(app.toggle, "Show grid cells").set_value(True).run()
+    assert not app.exception
+    by_label(app.button, "Prepare full experiment archive").click().run()
+    assert app.session_state.export_bundle[:2] == b"PK"
+    result = app.session_state.result
+    token = encode_share(result, result["runs"][0])
+    other_tab = AppTest.from_file(ROOT / "app.py", default_timeout=35)
+    other_tab.query_params[PARAM] = token
+    other_tab.run()
+    assert not other_tab.exception
+    assert other_tab.session_state.nav == "Explore Results"
+    assert other_tab.session_state.result["runs"][0]["annual"] == result["runs"][0]["annual"]
     by_label(app.button, "Compare with Balanced Qatar").click().run()
     by_label(app.button, "Run the paired futures").click().run()
     assert not app.exception
@@ -43,7 +57,7 @@ def test_public_journey_and_paired_comparison():
 
 def test_research_lab_save_reset_and_run():
     app = AppTest.from_file(ROOT / "app.py", default_timeout=35).run()
-    by_label(app.button_group, "Experience mode").set_value("Research Lab").run()
+    by_label(app.button, "Open Research Lab").click().run()
     assert not app.exception
     by_label(app.slider, "Duration (years)").set_value(10)
     by_label(app.multiselect, "Comparison group").set_value(["custom", "economist"])
@@ -70,7 +84,9 @@ def test_all_low_simple_priorities_become_balanced():
     assert len(app.select_slider) == 8
     for control in app.select_slider:
         control.set_value("Low")
-    by_label(app.button_group, "Time horizon").set_value(25)
+    by_label(app.button, "Continue").click().run()
+    by_label(app.radio, "Time horizon").set_value(25)
+    by_label(app.button, "Continue").click().run()
     by_label(app.button, "Shape My Qatar").click().run()
     assert not app.exception
     assert tuple(app.session_state.result["runs"][0]["weights"]) == (.05,) * 20

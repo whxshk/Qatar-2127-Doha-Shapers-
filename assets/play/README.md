@@ -1,0 +1,23 @@
+# Artwork for the playable experience
+
+The built-in ImageGen tool created the hero and the illustrated vision, year, world and chapter cards. These scenes are editorial artwork. The charts and the land map use the actual simulation records. The contact sheets were cropped and optimized as WebP files for the app.
+
+### Hero
+
+> Premium illustrated strategy game for ages 10+, Qatar geography, inviting custom hand-crafted 3D clay / detailed miniature diorama, cinematic warm sunlight, joyful colorful sand peach turquoise burgundy, realistic recognizable regional architecture and terrain, high-end editorial art direction, no text no logos. Extra wide 3:1 game world hero. Oblique aerial view of Qatar’s Gulf waterfront, Doha’s recognizable modern skyline, cream desert, date palms, metro, solar arrays and turquoise shore, on an imaginative tabletop miniature map. Keep far left dark burgundy and uncluttered enough for headline in foreground, interesting dense city on right. No visible frame.
+
+### Visions
+
+> Premium illustrated strategy game for ages 10+, Qatar geography, inviting custom hand-crafted 3D clay / detailed miniature diorama, cinematic warm sunlight, joyful colorful sand peach turquoise burgundy, realistic recognizable regional architecture and terrain, high-end editorial art direction, no text no logos. Exact two rows and three columns of equal rectangular images, tightly edge-to-edge tile sheet with clean straight boundaries and absolutely no margins or dividers, 3:2 canvas. Each illustration fills its tile independently. Row one: Doha waterfront business district with golden sunset and coral modern buildings; green mangrove reserve and solar trail at turquoise gulf; purple science campus and robotics lab with glowing greenhouses. Row two: warm lively cream stone neighborhood with school courtyard and tram; balanced sand peninsula miniature with city, greenery, farmland and sea; top-down open tabletop desert plot with sculptural colored wooden building pieces ready to arrange. No motif overlaps between tiles, no writing or labels.
+
+### Horizons
+
+> Three equal landscape thumbnails in one exact horizontal row touching edge to edge with no gaps, borders or labels, for Qatar 2126 time horizon selection in a joyful premium children's strategy game. Handcrafted high-detail 3D clay isometric toy dioramas, warm sand, violet shadow, coral, turquoise Gulf. Show three clearly different scales and camera perspectives: left, a small Doha-area neighborhood transit stop being built and palm gardens; center, pulled back to a mid-size network of lively Qatari coastal city districts and working solar fields; right, far aerial view of the entire Qatar peninsula reaching into the luminous turquoise Gulf, many settlements, protected coastal habitats, agriculture and infrastructure networks. Each tile an independent complete miniature scene, no text or decorative labels.
+
+### Worlds
+
+> Three equal side-by-side miniature Qatar environments, contact sheet one horizontal row, exact thirds, edge to edge without gap or framing, final used as three interactive cards for children's strategy website. Premium hand-crafted detailed 3D clay isometric editorial game diorama. Left: optimistic Qatar, brilliant golden sunlight, sea turquoise and efficient solar and flourishing planted urban landscape. Middle: moderate Qatar, calm late afternoon coral sky, balanced working city and desert, partly cloudy. Right: challenging Qatar, dramatic blue-purple sandstorm clouds rolling near shoreline and urban infrastructure, hopeful hints of light, no damage or people in distress. Same isometric composition across tiles, no text labels or icons.
+
+### Chapters
+
+> Premium illustrated strategy game for ages 10+, Qatar geography, inviting custom hand-crafted 3D clay / detailed miniature diorama, cinematic warm sunlight, joyful colorful sand peach turquoise burgundy, realistic recognizable regional architecture and terrain, high-end editorial art direction, no text no logos. Exact two-by-two tile sheet of four independent wide landscapes, touching in middle at straight crop boundaries, no margins no frames no writing. Quarterly scenes all Qatar: top left early years Doha transit and active large construction sites seen from afar; top right newly opened greenhouse research campus and modern neighborhood around a rail station; bottom left late century desert coast with working water infrastructure and nature restoration patches; bottom right thoughtful panorama of an evolved plausible Doha skyline and Gulf waterfront. Variety in camera distance and sunset lighting. These are illustrations for four chapter cards, not predictions or diagrams.

@@ -1,0 +1,79 @@
+[
+  {
+    "name": "Doha",
+    "osm_id": "1676664890",
+    "lon": 51.526416,
+    "lat": 25.285633,
+    "kind": "city"
+  },
+  {
+    "name": "Lusail",
+    "osm_id": "1736113516",
+    "lon": 51.519716,
+    "lat": 25.422889,
+    "kind": "city"
+  },
+  {
+    "name": "Al Rayyan",
+    "osm_id": "2189253861",
+    "lon": 51.434626,
+    "lat": 25.296619,
+    "kind": "city"
+  },
+  {
+    "name": "Al Wakrah",
+    "osm_id": "1363470272",
+    "lon": 51.601321,
+    "lat": 25.156662,
+    "kind": "town"
+  },
+  {
+    "name": "Al Khor",
+    "osm_id": "1227115978",
+    "lon": 51.503121,
+    "lat": 25.683733,
+    "kind": "town"
+  },
+  {
+    "name": "Dukhan",
+    "osm_id": "3930895157",
+    "lon": 50.78762,
+    "lat": 25.41886,
+    "kind": "town"
+  },
+  {
+    "name": "Mesaieed",
+    "osm_id": "1363444750",
+    "lon": 51.549358,
+    "lat": 24.995394,
+    "kind": "town"
+  },
+  {
+    "name": "Al Shahaniya",
+    "osm_id": "1474049663",
+    "lon": 51.227109,
+    "lat": 25.371742,
+    "kind": "town"
+  },
+  {
+    "name": "Al Ruwais",
+    "osm_id": "1474146066",
+    "lon": 51.204652,
+    "lat": 26.129504,
+    "kind": "town"
+  },
+  {
+    "name": "Umm Salal Muhammad",
+    "osm_id": "2189240942",
+    "lon": 51.406846,
+    "lat": 25.413617,
+    "kind": "town"
+  },
+  {
+    "name": "Ras Laffan",
+    "osm_id": "1664865661",
+    "lon": 51.533153,
+    "lat": 25.897657,
+    "kind": "town"
+  }
+]

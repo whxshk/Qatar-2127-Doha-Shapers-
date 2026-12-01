@@ -1,5 +1,4 @@
 """Interactive Qatar 2126 landing page, research lab and results."""
-import base64
 import gzip
 from html import escape
 import json
@@ -13,11 +12,13 @@ from qatar.config import Config, MINISTERS, ROOT, START
 from qatar.engine import CATALOGUE, MIN_LEAD, MODEL_REVISION, run_experiment
 from qatar.objectives import GROUPS, KEYS, SIMPLE, simple_weights
 from qatar.policy import AIPolicy, SandboxPolicy
+from qatar.play_ui import art, city_view, image_card_styles, national_charts, section
+from qatar.share import PARAM, decode_share, encode_share, inputs_key, share_url
 from qatar.results import (METRICS, PALETTE, comparisons, csv_bytes, decision_rows, export_zip, flatten_rows,
-                           image_prompt, land_snapshot, model_json, png_map)
-from qatar.story import (SCORECARD, VISIONS, chapters, consequences, describe, event_names, milestones, portfolio,
+                           image_prompt, model_json, png_map)
+from qatar.story import (SCORECARD, VISIONS, chapters, describe, event_names, milestones, portfolio,
                          readable_summary, shortfall_years, value, vision_name)
-from qatar.ui_components import chart, decision_table, labels, map_chart, methodology
+from qatar.ui_components import chart, decision_table, labels, methodology
 
 TITLE = "Qatar 2126 — The Land We Shape"
 NAV = ("Create Your Future", "Explore Results", "Compare Futures", "About the Experiment")
@@ -28,7 +29,7 @@ SCENE_COPY = {
     "adverse": "Stronger shocks and greater climate and resource pressure.",
 }
 DEFAULTS = {
-    "experience": "Explore the Future", "nav": NAV[0], "started": False, "simple_vision": "generalist",
+    "experience": "Explore the Future", "nav": NAV[0], "play_step": 0, "simple_vision": "generalist",
     "simple_years": 100, "simple_scenario": "moderate", "cfg_years": 100, "cfg_ministers": ["generalist"],
     "cfg_budget": 28., "cfg_growth": .9, "cfg_transition": 1.3, "cfg_frequency": 1,
     "cfg_seed": 42, "cfg_repeats": 1, "cfg_scenario": "moderate", "cfg_mode": "sandbox",
@@ -45,7 +46,7 @@ COMPARABLE = ("gdp_per_capita", "wellbeing", "biodiversity", "innovation", "clea
               "energy_security", "water_security", "protected_area", "cash")
 
 st.set_page_config(page_title=TITLE, page_icon="🇶🇦", layout="wide")
-st.html((ROOT / "assets/theme.css").read_text())
+st.html((ROOT / "assets/play.css").read_text())
 for key, default in DEFAULTS.items():
     st.session_state[key] = st.session_state.get(key, default)
 if pending := st.session_state.pop("pending_nav", None):
@@ -61,12 +62,6 @@ def example_result():
         return json.load(file)
 
 
-@st.cache_data(show_spinner=False)
-def hero_image():
-    path = ROOT / "assets/doha-afterglow.webp"
-    return base64.b64encode(path.read_bytes()).decode() if path.exists() else ""
-
-
 def route(destination):
     st.session_state.nav = destination
     if destination == NAV[2]:
@@ -74,8 +69,12 @@ def route(destination):
 
 
 def finish(result, maps=True):
+    if PARAM in st.query_params and not st.session_state.get("replaying_link"):
+        del st.query_params[PARAM]
+    st.session_state.pop("replaying_link", None)
+    st.session_state.scroll_anchor = "future-top"
     st.session_state.result = result
-    for key in ("comparison", "sensitivity", "export_bundle", "run_select", "year_choice", "land_year", "cell_inspector",
+    for key in ("comparison", "sensitivity", "export_bundle", "run_select", "year_choice", "land_year", "city_pick", "city_map", "show_land_grid",
                 "compare_repetition", "compare_anchor"):
         st.session_state.pop(key, None)
     st.session_state.export_maps = maps
@@ -83,9 +82,10 @@ def finish(result, maps=True):
     st.rerun()
 
 
-def perform(config, maps=True):
+def perform(config, maps=True, *, replay=None):
     st.session_state.retry_config = config
     st.session_state.retry_maps = maps
+    st.session_state.retry_replay = replay
     ui = st.status("Growing your Qatar", expanded=True, state="running")
     total = config.years * len(config.ministers) * config.repeats
     with ui:
@@ -118,6 +118,11 @@ def perform(config, maps=True):
     try:
         policy = AIPolicy(max_calls=AI_LIMIT) if config.mode == "ai" else SandboxPolicy()
         result = run_experiment(config, policy, update)
+        if replay is not None:
+            if inputs_key(result) != replay:
+                raise ValueError("The data version for this shared Qatar has changed.")
+            result["runs"] = result["runs"][-1:]
+            st.session_state.replaying_link = True
     except Exception as exc:
         ui.update(label="The simulation could not finish", state="error", expanded=True)
         st.error("Your settings are still available. Try again or adjust the experiment.")
@@ -136,45 +141,100 @@ def open_example():
         finish(result)
 
 
-def landing():
-    art = hero_image()
-    media = f'<img src="data:image/webp;base64,{art}" alt="">' if art else ""
-    phase = " is-running" if st.session_state.started else ""
-    st.html(f"""
-    <section class="futures-hero{phase}">{media}<div class="futures-veil"></div>
-      <div class="edition">QATAR 2126</div>
-      <h1>The Land We Shape</h1>
-      <p>One country. Different priorities. A hundred years of consequences.</p>
-    </section>
-    """)
-    if not st.session_state.started:
-        if st.button("Create Your Future", type="primary", key="start_journey"):
-            st.session_state.started = True
-            st.rerun()
-        st.markdown("Imagine inheriting Qatar as it exists today. You have a century to invest, build, protect and transform the country. Choose what matters most to you and discover how your decisions could shape its future.")
-        st.caption("An independent exploratory simulation. The future depends on the assumptions you choose.")
+def game_scroll(anchor):
+    if st.session_state.get("scroll_anchor") != anchor:
         return
-    st.caption("An independent exploratory simulation. The future depends on the assumptions you choose.")
-    st.subheader("1. Choose your vision")
-    vision = st.radio("Choose your vision", MINISTERS, key="simple_vision", horizontal=True, label_visibility="collapsed",
-                      format_func=lambda code: f"**{VISIONS[code][2]}  {VISIONS[code][0]}**  \n{VISIONS[code][1]}")
-    weights = None
-    if vision == "custom":
-        st.caption("Set each priority to low, moderate or high. An all-low selection gives each objective equal weight.")
-        weights = simple_weights([PRIORITY[st.select_slider(label, tuple(PRIORITY), key=f"simple_{i}")]
-                                 for i, (label, _) in enumerate(SIMPLE)])
-    st.subheader("2. How far into the future?")
-    years = st.segmented_control("Time horizon", (25, 50, 100), format_func=lambda years: f"{years} years",
-                                 key="simple_years", label_visibility="collapsed", required=True)
-    st.html(f'<div class="year-pair">2026 <span>to</span> <strong>{START + years}</strong></div>')
-    st.subheader("3. What kind of world?")
-    scenario = st.radio("Global scenario", list(SCENARIOS), key="simple_scenario", label_visibility="collapsed",
-                        format_func=lambda key: f"**{SCENARIOS[key]}** · {SCENE_COPY[key]}")
-    if st.button("Shape My Qatar", type="primary", width="stretch"):
-        perform(Config(years=years, ministers=(vision,), scenario=scenario, policy_weights=weights))
-    if not st.session_state.get("result"):
-        if st.button("Explore a completed century run"):
+    del st.session_state.scroll_anchor
+    st.html(f"""<script>
+      (() => {{ function go() {{const node = document.getElementById({json.dumps(anchor)});
+        if (node) {{ node.scrollIntoView({{block:"start",behavior:"instant"}}); node.focus({{preventScroll:true}}); }} }}
+        requestAnimationFrame(() => requestAnimationFrame(go)); }})();
+    </script>""", unsafe_allow_javascript=True)
+
+
+def pick_step(step):
+    st.session_state.play_step = step
+    if step:
+        st.session_state.scroll_anchor = "build-qatar"
+
+
+def open_experience(experience):
+    st.session_state.experience = experience
+    st.session_state.nav = NAV[0]
+    st.session_state.play_step = 0
+
+
+def landing():
+    step = st.session_state.play_step
+    if step == 0:
+        st.html(f"""
+        <section class="quest-hero">{art("hero")}
+          <div class="quest-mark">Qatar 2126 · The Land We Shape</div>
+          <h1>Build your <em>Qatar.</em></h1>
+          <p>You decide what gets built, what gets protected, and what comes first.
+          The simulation moves Qatar forward year by year so you can see what your choices change.</p>
+        </section>
+        """)
+        play, research = st.columns([1.15, 1], gap="medium")
+        with play:
+            st.html('<section class="quest-mode"><h2>Play the simulation</h2>'
+                    '<p>Pick a vision, fast-forward time, and discover the Qatar you shaped.</p></section>')
+            st.button("Create Your Future", type="primary", key="start_journey", on_click=pick_step, args=(1,))
+        with research:
+            st.html('<section class="quest-mode research"><h2>Experimental Research Lab</h2>'
+                    '<p>Change assumptions, tune 20 policy priorities, and compare controlled runs.</p></section>')
+            st.button("Open Research Lab", on_click=open_experience, args=("Research Lab",))
+        st.caption("A playable simulation of possible futures. The artwork is illustrative and the outcomes depend on your choices.")
+        if not st.session_state.get("result") and st.button("See an example future"):
             open_example()
+        return
+    names = ("Choose a vision", "Set the year", "Pick a world")
+    title = ("What comes first?", "How far will you go?", "What world will you build in?")[step - 1]
+    intro = (
+        "Every vision builds something different. Pick the Qatar you want to play.",
+        "More years mean more time for your choices to compound.",
+        "Decide what kind of outside world Qatar will have to deal with.",
+    )[step - 1]
+    trail = "".join(f'<span class="{"active" if i == step else "done" if i < step else ""}">{i}. {name}</span>'
+                    for i, name in enumerate(names, 1))
+    st.html(f'<div class="quest-trail" aria-label="Build steps">{trail}</div>'
+            f'<section class="quest-step" id="build-qatar" tabindex="-1"><small>Step {step} of 3</small>'
+            f'<h1>{title}</h1><p>{intro}</p></section>')
+    game_scroll("build-qatar")
+    if step == 1:
+        image_card_styles("simple_vision", MINISTERS)
+        vision = st.radio("Choose your vision", MINISTERS, key="simple_vision", horizontal=True, label_visibility="collapsed",
+                          format_func=lambda code: f"**{VISIONS[code][0]}**  \n{VISIONS[code][1]}")
+        if vision == "custom":
+            with st.expander("Mix your priorities", expanded=True):
+                st.caption("Give each priority a little attention or a lot.")
+                cols = st.columns(2)
+                for i, (label, _) in enumerate(SIMPLE):
+                    cols[i % 2].select_slider(label, tuple(PRIORITY), key=f"simple_{i}")
+    elif step == 2:
+        horizon = {25: "See the first wave of changes.", 50: "Watch new districts and industries mature.",
+                   100: "See how a century of choices adds up."}
+        image_card_styles("simple_years", [f"year{span}" for span in horizon])
+        years = st.radio("Time horizon", list(horizon), horizontal=True, key="simple_years", label_visibility="collapsed",
+                         format_func=lambda span: f"**{span} years · {START + span}**  \n{horizon[span]}")
+        st.html(f'<div class="quest-year"><p>Start in {START} · land in</p><strong>{START + years}</strong></div>')
+    else:
+        image_card_styles("simple_scenario", SCENARIOS)
+        st.radio("Global scenario", list(SCENARIOS), key="simple_scenario", horizontal=True, label_visibility="collapsed",
+                 format_func=lambda key: f"**{SCENARIOS[key]}**  \n{SCENE_COPY[key]}")
+    picked = st.session_state
+    st.html(f'<div class="quest-confirm"><b>My Qatar</b><span>{VISIONS[picked.simple_vision][0]}</span>'
+            f'<span>{START + picked.simple_years}</span><span>{SCENARIOS[picked.simple_scenario]} world</span></div>')
+    back, next_step = st.columns([1, 2])
+    back.button("Back", on_click=pick_step, args=(step - 1,))
+    with next_step:
+        if step != 3:
+            st.button("Continue", type="primary", width="stretch", on_click=pick_step, args=(step + 1,))
+        elif st.button("Shape My Qatar", type="primary", width="stretch"):
+            weights = (simple_weights([PRIORITY[picked[f"simple_{i}"]] for i in range(len(SIMPLE))])
+                       if picked.simple_vision == "custom" else None)
+            perform(Config(years=picked.simple_years, ministers=(picked.simple_vision,),
+                           scenario=picked.simple_scenario, policy_weights=weights))
 
 
 def reset_controls(keys):
@@ -329,23 +389,31 @@ def selected_run(result):
 def scorecard(run):
     first, last = run["annual"][0], run["annual"][-1]
     cards = []
-    for title, key, unit, definition, color in SCORECARD:
-        a, b = value(first, key), value(last, key)
-        bar = f'<meter min="0" max="100" value="{b:.1f}" aria-label="{title}"></meter>' if unit == "/100" else ""
-        cards.append(f'<article class="score-card" style="--accent:{color}"><b>{title}</b>'
-                     f'<div class="score-value">{b:,.1f}</div><small>{unit} · 2026 baseline {a:,.1f}</small>'
-                     f'{bar}<small>{definition}</small></article>')
-    st.html('<div class="score-grid">' + "".join(cards) + "</div>")
+    for title, key, unit, definition, color in SCORECARD[:4]:
+        before, after = value(first, key), value(last, key)
+        cards.append(f'<article class="quest-stat" style="--accent:{color}"><b>{title}</b>'
+                     f'<strong>{after:,.1f}</strong><span>{unit} · {after - before:+,.1f} since 2026</span></article>')
+    st.html('<div class="quest-stats">' + "".join(cards) + "</div>")
 
 
 def timeline(run):
-    st.subheader("How your country evolved")
-    for chapter in chapters(run):
+    section("journey", "Journey through time", "Follow the projects, turning points and surprises in your run.")
+    panels = []
+    for index, chapter in enumerate(chapters(run)):
         events = ", ".join(f"{count} {name.lower()} {'event' if count == 1 else 'events'}"
-                           for name, count in chapter["events"].most_common()) or "No recession, flood or heatwave flags"
-        st.html(f'<div class="chapter"><b>{chapter["begin"]}–{chapter["end"]} · {escape(chapter["highlight"])}</b>'
-                f'<div>{chapter["builds"]} projects opened. {chapter["metric"]} changed by {chapter["change"]:+,.1f}. '
-                f'{escape(events)}.</div></div>')
+                           for name, count in chapter["events"].most_common())
+        extra = f"<p>{escape(events)}.</p>" if events else ""
+        panels.append(f'<article class="quest-chapter">{art(f"chapter{index + 1}")}'
+                      f'<div><small>{chapter["begin"]}–{chapter["end"]}</small><b>{escape(chapter["highlight"])}</b>'
+                      f'<p>{chapter["builds"]} projects opened. {chapter["metric"]} changed by {chapter["change"]:+,.1f}.</p>'
+                      f'{extra}</div></article>')
+    st.html('<div class="quest-chapters">' + "".join(panels) + "</div>")
+    st.caption("The chapter artwork sets the scene. The dates and milestones come from your run.")
+    with st.expander("Look up a specific year"):
+        year_detail(run)
+
+
+def year_detail(run):
     states = {row["year"]: row for row in run["annual"]}
     year = st.select_slider("Travel to a simulated year", options=list(states), value=max(states), key="year_choice")
     shortcuts = st.selectbox("Jump to a milestone", [None, *milestones(run)], format_func=lambda y: str(y) if y else "Choose a milestone")
@@ -374,69 +442,21 @@ def timeline(run):
     st.caption(f"Capital paid this year QAR {current['capex']:,.1f} bn · Annual maintenance QAR {current['maintenance']:,.1f} bn")
 
 
-def map_legend():
-    entries = [f'<span><i style="background:{colour}"></i>{escape(label)}</span>'
-               for label, colour in PALETTE.values()]
-    st.html('<div class="map-legend" aria-label="Map legend">' + "".join(entries) + "</div>")
-
-
-def land_view(result, run):
-    st.subheader("Explore the land")
-    geo, first, last = result["geography"], run["annual"][0], run["annual"][-1]
-    before, after = st.columns(2)
-    before.image(png_map(geo, run, first["year"]), caption=f'{first["year"]} · Starting land use')
-    after.image(png_map(geo, run, last["year"]), caption=f'{last["year"]} · Final land use')
-    st.caption("Boundary and mapped features from Natural Earth, Qatar Open Data / geoBoundaries and © OpenStreetMap contributors.")
-    year = st.slider("Saved simulation year", START, last["year"], last["year"], key="land_year")
-    map_legend()
-    cells, facts = st.columns([1.2, 1], gap="medium")
-    with cells:
-        map_chart(geo, run, year, "main_grid")
-    with facts:
-        states = {row["year"]: row for row in run["annual"]}
-        by_use = states[year]["land_area"]
-        st.dataframe([{"Land use": PALETTE[use][0], "Area (km²)": round(area, 1),
-                       "Change since 2026 (km²)": round(area - first["land_area"].get(use, 0.), 1)}
-                      for use, area in by_use.items() if area > .01], hide_index=True)
-        index = {cell["id"]: cell for cell in geo}
-        cell_id = st.selectbox("Cell ID", index, index=None, placeholder="Find an ID shown on the map", key="cell_inspector")
-        if cell_id:
-            cell = index[cell_id]
-            use = land_snapshot(geo, run, year)[cell_id]
-            st.markdown(f"**{cell_id} · {escape(cell['municipality'])}**")
-            st.write(f"{PALETTE[use][0]} · {cell['area']:.2f} km² · {cell['evidence']}")
-            st.caption(f"Starting status {cell['status']} · Access {cell['access']} · Exposure proxy {cell['flood']:.2f}")
-            for asset in run["assets"]:
-                approved = asset["start"] - 1
-                if cell_id in asset["cells"]:
-                    row = next((row for row in run["decisions"] if row["asset_id"] == asset["id"]), None)
-                    if row:
-                        approved = row["year"]
-                    if approved <= year:
-                        status = ("retired" if year >= asset["retires"] else "operating" if year >= asset["opens"]
-                                  else "under construction" if year >= asset["start"] else "scheduled")
-                        st.write(f"{asset['title']} · {status} · approved {approved}")
-    st.download_button("Download this year’s map", png_map(geo, run, year), f"qatar-{year}.png", "image/png")
-
-
-def results_archive(result, run):
-    st.subheader("Decisions and national data")
-    state = pd.DataFrame(run["annual"]).drop(columns=["land_area"])
-    columns = [key for key in ("year", "gdp", "population", "wellbeing", "biodiversity", "innovation", "energy_security",
-                               "water_security", "electricity_emissions", "cultural_capacity", "debt_share", "capex", "maintenance",
-                               "future_maintenance", "decision_status") if key in state]
-    st.dataframe(state[columns], hide_index=True)
-    year = st.selectbox("Decision year", [None, *(row["year"] for row in run["annual"][1:])],
-                        format_func=lambda i: str(i) if i else "All years")
-    status = st.selectbox("Decision status", ("All", "approved", "rejected"))
-    rows = list(decision_rows(run))
-    shown = [row for row in rows if (year is None or row["year"] == year) and (status == "All" or row["status"] == status)]
-    if year is not None and not shown:
-        selected = next(state for state in run["annual"] if state["year"] == year)
-        if selected.get("decision_status"):
-            st.caption(selected["decision_status"])
-    decision_table(shown)
-    st.download_button("Download all decisions for this run", csv_bytes(rows), "decisions.csv", "text/csv")
+def results_archive(run):
+    section("decisions", "See what your choices did", "Explore how Qatar changed, then see which projects got built.")
+    national_charts(run)
+    with st.expander("Open the full decision log"):
+        year = st.selectbox("Decision year", [None, *(row["year"] for row in run["annual"][1:])],
+                            format_func=lambda value: str(value) if value else "All years")
+        status = st.selectbox("Decision status", ("All", "approved", "rejected"))
+        rows = list(decision_rows(run))
+        shown = [row for row in rows if (year is None or row["year"] == year) and (status == "All" or row["status"] == status)]
+        if year is not None and not shown:
+            selected = next(state for state in run["annual"] if state["year"] == year)
+            if selected.get("decision_status"):
+                st.caption(selected["decision_status"])
+        decision_table(shown)
+        st.download_button("Download decisions CSV", csv_bytes(rows), "decisions.csv", "text/csv")
     if run["ai_audit"]:
         with st.expander("AI provider and technical logs"):
             st.write([{key: audit.get(key) for key in ("year", "status", "errors", "usage", "response_model")}
@@ -445,63 +465,119 @@ def results_archive(result, run):
 
 
 def downloads(result, run):
-    st.subheader("Take this future with you")
-    st.download_button("Download readable summary", readable_summary(run), "your-qatar.txt", "text/plain")
-    st.download_button("Download annual simulation data", csv_bytes(flatten_rows(result)), "qatar-annual.csv", "text/csv")
-    with st.expander("Share this experiment"):
-        st.caption("Copy the configuration using the code block’s copy control, or download it for the Research Lab. It contains no API credentials.")
+    section("share", "Share your Qatar", "Send someone your future so they can explore the same simulation.")
+    token = encode_share(result, run)
+    if token:
+        link = share_url(st.context.url, token)
+        st.html(f"""
+        <div class="quest-share">
+          <input id="qatar-share-url" aria-label="Your Qatar link" readonly value="{escape(link, quote=True)}">
+          <button id="qatar-share-copy" type="button">Copy link</button>
+          <small id="qatar-share-feedback" role="status"></small>
+        </div>
+        <script>
+        (() => {{
+          const button = document.getElementById("qatar-share-copy");
+          const field = document.getElementById("qatar-share-url");
+          const feedback = document.getElementById("qatar-share-feedback");
+          if (!button || !field || !feedback) return;
+          button.onclick = async () => {{
+            try {{
+              await navigator.clipboard.writeText(field.value);
+              feedback.textContent = "Link copied.";
+            }} catch {{
+              field.focus(); field.select();
+              feedback.textContent = document.execCommand("copy") ? "Link copied." : "Link selected. Copy it to share.";
+            }}
+          }};
+        }})();
+        </script>
+        """, unsafe_allow_javascript=True)
+        st.caption("The link recreates this run on the same version of Qatar 2126.")
+    else:
+        st.caption("Share links are available for public simulations made with this model revision.")
+    first, second = st.columns(2)
+    first.download_button("Download my story", readable_summary(run), "your-qatar.txt", "text/plain", width="stretch")
+    second.download_button("Download yearly data", csv_bytes(flatten_rows({**result, "runs": [run]})),
+                           "qatar-annual.csv", "text/csv", width="stretch")
+    with st.expander("More downloads and settings"):
         config = json.dumps(result["config"], ensure_ascii=False, indent=2)
-        st.code(config, language="json")
-        st.download_button("Download experiment configuration", config, "qatar-config.json", "application/json")
-        if result["revision"] != MODEL_REVISION:
-            st.caption("This archive used an older engine revision. Re-running the configuration uses the current model.")
-    with st.expander("Create an artistic visualisation"):
-        st.caption("This prompt describes the recorded outcome. An image made from it is an artistic interpretation.")
+        st.download_button("Download experiment settings", config, "qatar-config.json", "application/json")
         st.code(image_prompt(result, run), language=None, wrap_lines=True)
-    if st.button("Prepare full experiment archive"):
-        st.session_state.export_bundle = export_zip(result, include_maps=st.session_state.get("export_maps", True))
-    if bundle := st.session_state.get("export_bundle"):
-        st.download_button("Download full experiment archive", bundle, f"qatar-{result['id']}.zip", "application/zip")
+        if st.button("Prepare full experiment archive"):
+            st.session_state.export_bundle = export_zip(result, include_maps=st.session_state.get("export_maps", True))
+        if bundle := st.session_state.get("export_bundle"):
+            st.download_button("Download full experiment archive", bundle, f"qatar-{result['id']}.zip", "application/zip")
+
+
+def wins_and_challenges(run):
+    section("challenges", "Big wins, hard parts", "What got better, and what your Qatar is still working on.")
+    first, last = run["annual"][0], run["annual"][-1]
+    wins, challenges = st.columns(2)
+    with wins:
+        st.markdown("### What improved")
+        for key, title in (("wellbeing", "Quality of life"), ("biodiversity", "Biodiversity"), ("innovation", "Innovation")):
+            change = last[key] - first[key]
+            if change > .05:
+                st.write(f"• {title} gained {change:.1f} points.")
+        st.write(f"• {last['operating']} of the projects you built were running in {last['year']}.")
+    with challenges:
+        st.markdown("### What was harder")
+        problems = [(last[key] - first[key], label) for key, label in (("wellbeing", "Quality of life"),
+                    ("biodiversity", "Biodiversity"), ("innovation", "Innovation")) if last[key] < first[key] - .05]
+        for change, label in sorted(problems):
+            st.write(f"• {label} fell {abs(change):.1f} points.")
+        power, water = (shortfall_years(run, key) for key in ("energy_security", "water_security"))
+        if power or water:
+            st.write(f"• Electricity fell short in {power} years and water in {water} years.")
+        st.write(f"• QAR {last['future_maintenance']:,.1f} billion remained to keep projects running in future years.")
 
 
 def results(result):
     if not result:
         st.title("Explore Results")
-        st.write("Create a vision for Qatar to see the places, projects and turning points it produced.")
-        st.button("Create your first future", on_click=route, args=(NAV[0],), type="primary")
+        st.write("Create a vision for Qatar to see what it builds, protects and changes.")
+        st.button("Create your first future", on_click=open_experience, args=("Explore the Future",), type="primary")
         if st.button("Open the completed example"):
             open_example()
         return
     run = selected_run(result)
     last = run["annual"][-1]
-    st.caption("Public Sandbox · rule-based simulation" if result["config"]["mode"] == "sandbox"
-               else "AI Research Experiment · language-model decisions, subject to engine feasibility")
-    st.title(f"Your Qatar in {last['year']}")
-    st.subheader(vision_name(run))
+    mode = "Simulation complete" if result["config"]["mode"] == "sandbox" else "AI research run complete"
+    st.html(f'<section class="quest-result" id="future-top" tabindex="-1">{art(run["minister"], css_class="quest-result-art")}'
+            f'<div class="quest-mark">{mode}</div><h1>Your Qatar in {last["year"]}</h1><p>{escape(vision_name(run))}</p></section>')
+    game_scroll("future-top")
     st.write(describe(run))
-    remaining = consequences(run)["What remains unfinished"]
-    st.caption(remaining)
+    st.html('<nav class="quest-links" aria-label="Jump to a section">'
+            '<a href="#overview">What changed</a><a href="#journey">Journey</a><a href="#cities">Cities</a>'
+            '<a href="#challenges">Wins &amp; challenges</a><a href="#decisions">Charts &amp; decisions</a>'
+            '<a href="#share">Share</a></nav>'
+            """<script>
+            (() => {
+              const links = document.querySelector(".quest-links");
+              if (!links) return;
+              links.onclick = event => {
+                const link = event.target.closest("a");
+                if (!link) return;
+                const section = document.getElementById(link.hash.slice(1));
+                if (!section) return;
+                event.preventDefault();
+                section.focus({preventScroll:true});
+                const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+                section.scrollIntoView({block:"start",behavior:reduced ? "instant" : "smooth"});
+              };
+            })();
+            </script>""", unsafe_allow_javascript=True)
+    section("overview", "What changed?")
+    scorecard(run)
+    timeline(run)
+    city_view(result, run)
+    wins_and_challenges(run)
+    results_archive(run)
+    downloads(result, run)
     left, right = st.columns(2)
-    left.button("Try a different vision", on_click=route, args=(NAV[0],))
+    left.button("Build another Qatar", on_click=open_experience, args=("Explore the Future",))
     right.button("Compare with Balanced Qatar", on_click=route, args=(NAV[2],), type="primary")
-    sections = ("Scorecard", "Journey through time", "Explore the land", "Trade-offs", "Decisions & data", "Share & download")
-    section = st.segmented_control("Inspect results", sections, default=sections[0], required=True, label_visibility="collapsed")
-    if section == sections[0]:
-        scorecard(run)
-        st.caption(f"{last['operating']} projects operating · QAR {last['cumulative_capex']:,.1f} bn capital invested · "
-                   f"{last['protected_area']:,.1f} km² tracked as protected")
-    elif section == sections[1]:
-        timeline(run)
-    elif section == sections[2]:
-        land_view(result, run)
-    elif section == sections[3]:
-        for title, paragraph in consequences(run).items():
-            st.subheader(title)
-            st.write(paragraph)
-    elif section == sections[4]:
-        results_archive(result, run)
-    else:
-        downloads(result, run)
 
 
 def paired_run(result, other):
@@ -650,15 +726,28 @@ def about():
         st.markdown((ROOT / "SIMULATION_AUDIT.md").read_text())
 
 
-st.html('<div class="futures-brand">THE LAND WE SHAPE / QATAR 2126</div>')
-st.segmented_control("Primary navigation", NAV, key="nav", required=True, label_visibility="collapsed")
-st.segmented_control("Experience mode", ("Explore the Future", "Research Lab"), key="experience", required=True)
+token = st.query_params.get(PARAM)
+if token and token != st.session_state.get("read_share"):
+    st.session_state.read_share = token
+    try:
+        linked_config, dataset = decode_share(token)
+    except ValueError as exc:
+        st.warning(str(exc))
+    else:
+        st.caption("Opening a shared Qatar")
+        perform(linked_config, replay=dataset)
+
 result = st.session_state.get("result")
+if st.session_state.nav != NAV[0] or st.session_state.experience == "Research Lab" or st.session_state.play_step:
+    st.html('<div class="quest-brand">The Land We Shape · Qatar 2126</div>')
+if st.session_state.nav != NAV[0] or st.session_state.experience == "Research Lab" or result:
+    st.segmented_control("Primary navigation", NAV, key="nav", required=True, label_visibility="collapsed")
 if st.session_state.nav == NAV[0]:
     if st.session_state.get("retry_config") is not None:
         if st.button("Retry last experiment"):
-            perform(st.session_state.retry_config, st.session_state.retry_maps)
+            perform(st.session_state.retry_config, st.session_state.retry_maps, replay=st.session_state.get("retry_replay"))
     if st.session_state.experience == "Research Lab":
+        st.button("Back to the playable simulation", on_click=open_experience, args=("Explore the Future",))
         lab()
     else:
         landing()

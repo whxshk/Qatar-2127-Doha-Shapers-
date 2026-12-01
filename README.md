@@ -6,12 +6,12 @@ Qatar 2126 is an independent exploratory thought experiment. It does not represe
 
 ## Explore the app
 
-- **Explore the Future** is the default. Pick one of six visions, choose 25, 50 or 100 years, select a global scenario and see your results immediately.
+- **Play the simulation** offers a guided, illustrated three-step run. Pick one of six visions, choose 25, 50 or 100 years, then select a world.
 - **Research Lab** exposes 20 policy weights and scenario settings in collapsible groups. Save custom profiles in the session, or export settings JSON for later use. Import legacy or current JSON here.
-- **Explore Results** lets you inspect the baseline and final scorecard, step through actual simulated milestones, compare maps, review project decisions and download the selected experiment.
+- **Explore Results** is one scrollable story with illustrated chapters, an interactive city map, live plots and optional technical detail. A public sandbox link replays the selected run on a matching model and data version. Each city view aggregates nearby modeled cells around a public OpenStreetMap center.
 - **Compare Futures** runs paired policies and one-at-a-time sensitivity tests. It retains the shared baseline, crisis events and seed.
 
-The city hero is [illustrative ImageGen artwork](assets/README.md). Maps, charts, investment records and narrative outcomes use the simulation.
+The hero and chapter scenes are [illustrative ImageGen artwork](assets/play/README.md). Maps, charts, investment records and narrative outcomes use the simulation.
 
 ## Run locally
 

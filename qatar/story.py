@@ -86,15 +86,17 @@ def describe(run):
     projects = portfolio(run)
     if projects:
         largest, count = projects.most_common(1)[0]
-        lead = f"{CATALOGUE[largest]['name']} was the most repeated investment ({count} projects)."
+        project_name = CATALOGUE[largest]["name"].lower()
+        lead = f"Your most frequent build was {project_name}, with {count} in the portfolio."
     else:
-        lead = "Existing infrastructure carried the scenario through its final year."
-    gdp = (end["gdp_per_capita"] / start["gdp_per_capita"] - 1) * 100
-    changes = f"Real output per person changed by {gdp:+.0f}% and quality of life by {end['wellbeing'] - start['wellbeing']:+.1f} points."
-    positives = [label for label, key in (("biodiversity", "biodiversity"), ("innovation", "innovation"),
-                                          ("service access", "access")) if value(end, key) > value(start, key) + .05]
-    gains = f"Other improvements included {', '.join(positives)}." if positives else "Biodiversity, innovation and service access did not improve materially."
-    return f"{lead} {changes} {gains}"
+        lead = "Your Qatar relied on the infrastructure it started with."
+    economy = (end["gdp_per_capita"] / start["gdp_per_capita"] - 1) * 100
+    life = end["wellbeing"] - start["wellbeing"]
+    output = (f"Economic output per person was {abs(economy):.0f}% {'higher' if economy > 0 else 'lower'}."
+              if abs(economy) >= .5 else "Economic output per person stayed close to its starting level.")
+    wellbeing = (f"The quality-of-life score {'rose' if life > 0 else 'fell'} by {abs(life):.1f} points."
+                 if abs(life) >= .05 else "The quality-of-life score stayed close to its starting level.")
+    return f"{lead} {output} {wellbeing}"
 
 
 def consequences(run):
