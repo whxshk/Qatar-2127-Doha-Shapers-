@@ -4,7 +4,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
-from .config import ROOT
+from .config import ROOT, START
 from .engine import CATALOGUE, RESEARCH
 from .results import METRICS, PALETTE, land_snapshot, model_json
 from .story import vision_name
@@ -34,6 +34,7 @@ def decision_table(rows):
 
 def land_use_figure(geo, run, year):
     uses = land_snapshot(geo, run, year)
+    previous = land_snapshot(geo, run, year - 1) if year > START else uses
     left, right = min(c["x"] for c in geo), max(c["x"] for c in geo)
     bottom, top = min(c["y"] for c in geo), max(c["y"] for c in geo)
     codes = {code: i for i, code in enumerate(PALETTE)}
@@ -42,12 +43,15 @@ def land_use_figure(geo, run, year):
     for cell in geo:
         row, col = cell["y"] - bottom, cell["x"] - left
         use = uses[cell["id"]]
+        prior_use = previous[cell["id"]]
         z[row, col] = codes[use]
         text[row, col] = f"{cell['id']} · {cell['municipality']}<br>{PALETTE[use][0]}"
+        if prior_use != use:
+            text[row, col] += f"<br>{year - 1} · {PALETTE[prior_use][0]}"
     scale = [(position / len(PALETTE), colour) for i, (_, colour) in enumerate(PALETTE.values()) for position in (i, i + 1)]
     fig = go.Figure(go.Heatmap(z=z, x=list(range(left, right + 1)), y=list(range(bottom, top + 1)),
                              text=text, hovertemplate="%{text}<extra></extra>", hoverongaps=False,
-                             zmin=-.5, zmax=len(PALETTE) - .5, colorscale=scale, showscale=False))
+                             zmin=-.5, zmax=len(PALETTE) - .5, colorscale=scale, zsmooth=False, showscale=False))
     fig.update_yaxes(range=[bottom - 4, top + 4], scaleanchor="x", scaleratio=1, visible=False)
     fig.update_xaxes(range=[left - 4, right + 7], constrain="range", visible=False)
     fig.update_layout(height=490, margin=dict(l=12, r=12, t=18, b=16), plot_bgcolor=MAP_WATER,
